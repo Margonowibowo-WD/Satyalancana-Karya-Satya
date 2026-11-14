@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { Pegawai, UsulanSLKS, TingkatSLKS, StatusKelayakan, PengaturanInstansi } from '../types/slks';
 import { DAFTAR_PANGKAT_GOLONGAN, DAFTAR_BULAN } from '../data/pangkatData';
 import { parseNIP, hitungMasaKerja, evaluasiKelayakanSLKS, formatNIP } from '../utils/nipParser';
-import { sendUsulanToGoogleAppsScript } from '../utils/googleSheetsSync';
+import { sendUsulanToGoogleAppsScript, isGoogleSheetConfigured } from '../utils/googleSheetsSync';
 import { MedalBadge } from './MedalBadge';
 import {
   Search,
@@ -18,7 +18,6 @@ import {
   MapPin,
   Sparkles,
   Lock,
-  CloudUpload,
 } from 'lucide-react';
 
 interface FormUsulanSLKSProps {
@@ -360,11 +359,11 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
 
     onSaveUsulan(usulanObj);
 
-    if (pengaturan?.googleAppsScriptUrl?.trim()) {
+    if (isGoogleSheetConfigured()) {
       sendUsulanToGoogleAppsScript(usulanObj, pengaturan).then((res) => {
         if (res.success) {
           setToastMessage(
-            `Data an. ${usulanObj.pegawai.nama} berhasil disimpan ke sistem & disinkronkan ke Google Sheet (${pengaturan.targetSheetName || usulanObj.pegawai.unitKerja || 'Usulan SLKS'})!`
+            `Data an. ${usulanObj.pegawai.nama} berhasil disimpan ke sistem & Google Sheet!`
           );
         } else {
           setToastMessage(

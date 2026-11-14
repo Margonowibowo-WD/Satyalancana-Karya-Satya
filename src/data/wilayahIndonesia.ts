@@ -1,3 +1,5 @@
+import { GOOGLE_SHEET_CONFIG } from '../config/googleSheetConfig';
+
 export interface ProvinsiIndonesia {
   kode: string;
   nama: string;
@@ -52,11 +54,6 @@ export const DAFTAR_PROVINSI_INDONESIA: ProvinsiIndonesia[] = [
 ];
 
 export const DEFAULT_PENGATURAN_INSTANSI = {
-  namaInstansi: 'Pemerintah Kabupaten / Kota',
-  kabKota: 'Kabupaten / Kota',
-  provinsi: 'Provinsi',
-  kdWil: '00.00',
-  bulanPengusulan: 8,
-  tahunPengusulan: 2026,
+  ...GOOGLE_SHEET_CONFIG.DEFAULT_WILAYAH,
 };
 

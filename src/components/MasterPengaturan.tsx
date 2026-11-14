@@ -1,13 +1,12 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { Pegawai, PengaturanInstansi } from '../types/slks';
 import { parseNIP, formatNIP } from '../utils/nipParser';
 import { getPangkatName, resolvePangkat, DAFTAR_BULAN } from '../data/pangkatData';
-import { getGoogleAppsScriptTemplateCode } from '../utils/googleSheetsSync';
+import { isGoogleSheetConfigured } from '../utils/googleSheetsSync';
 import {
   Building2,
   FileSpreadsheet,
   Upload,
-  Link as LinkIcon,
   CheckCircle2,
   AlertCircle,
   Trash2,
@@ -15,15 +14,6 @@ import {
   Search,
   Save,
   Users,
-  Sparkles,
-  ArrowRight,
-  Copy,
-  Check,
-  Code,
-  ExternalLink,
-  ShieldCheck,
-  HelpCircle,
-  Lock,
 } from 'lucide-react';
 
 interface MasterPengaturanProps {
@@ -43,7 +33,7 @@ export const MasterPengaturan: React.FC<MasterPengaturanProps> = ({
   onDeletePegawai,
   onSelectPegawaiForProposal,
 }) => {
-  // Form Pengaturan Instansi - Semuanya Manual Sesuai Permintaan User #1, #2, #3
+  // Form Pengaturan Instansi
   const [namaInstansi, setNamaInstansi] = useState(pengaturan.namaInstansi || '');
   const [kabKota, setKabKota] = useState(pengaturan.kabKota || '');
   const [provinsi, setProvinsi] = useState(pengaturan.provinsi || '');
@@ -51,20 +41,15 @@ export const MasterPengaturan: React.FC<MasterPengaturanProps> = ({
   const [bulanPengusulan, setBulanPengusulan] = useState(pengaturan.bulanPengusulan || 8);
   const [tahunPengusulan, setTahunPengusulan] = useState(pengaturan.tahunPengusulan || 2026);
 
-  // Tab Impor: 'file' (Upload CSV/Excel) | 'link' (Link Google Sheet)
-  const [importMode, setImportMode] = useState<'file' | 'link'>('file');
-
-  // Input Google Sheet Link Impor
-  const [googleSheetUrl, setGoogleSheetUrl] = useState(pengaturan.googleSheetUrl || '');
-  const [isLoadingUrl, setIsLoadingUrl] = useState(false);
-
-  // Integrasi Google Apps Script Web App (Tampilan Web 1 tapi Sheet Masing-Masing OPD)
-  const [googleAppsScriptUrl, setGoogleAppsScriptUrl] = useState(pengaturan.googleAppsScriptUrl || '');
-  const [targetSheetName, setTargetSheetName] = useState(pengaturan.targetSheetName || '');
-  const [autoSyncGoogleSheet, setAutoSyncGoogleSheet] = useState(pengaturan.autoSyncGoogleSheet !== false);
-  const [showAppsScriptModal, setShowAppsScriptModal] = useState(false);
-  const [copiedScript, setCopiedScript] = useState(false);
-  const [isTestingScript, setIsTestingScript] = useState(false);
+  // Perbarui input form jika pengaturan dimuat ulang dari Google Sheet
+  useEffect(() => {
+    setNamaInstansi(pengaturan.namaInstansi || '');
+    setKabKota(pengaturan.kabKota || '');
+    setProvinsi(pengaturan.provinsi || '');
+    setKdWil(pengaturan.kdWil || '');
+    setBulanPengusulan(pengaturan.bulanPengusulan || 8);
+    setTahunPengusulan(pengaturan.tahunPengusulan || 2026);
+  }, [pengaturan]);
 
   // Status Notification Prominen
   const [toastNotif, setToastNotif] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
@@ -79,7 +64,7 @@ export const MasterPengaturan: React.FC<MasterPengaturanProps> = ({
     }, 4500);
   };
 
-  // Simpan Pengaturan Wilayah & Apps Script
+  // Simpan Pengaturan Wilayah (Otomatis tersimpan ke Google Sheet jika dikonfigurasi di kode)
   const handleSimpanWilayah = (e: React.FormEvent) => {
     e.preventDefault();
     const updated: PengaturanInstansi = {
@@ -87,66 +72,15 @@ export const MasterPengaturan: React.FC<MasterPengaturanProps> = ({
       kabKota: kabKota.trim(),
       provinsi: provinsi.trim(),
       kdWil: kdWil.trim(),
-      googleSheetUrl,
-      googleAppsScriptUrl: googleAppsScriptUrl.trim(),
-      targetSheetName: targetSheetName.trim(),
-      autoSyncGoogleSheet,
       bulanPengusulan: Number(bulanPengusulan),
       tahunPengusulan: Number(tahunPengusulan),
     };
     onSavePengaturan(updated);
-    triggerToast('success', 'Profil wilayah & integrasi Google Sheet berhasil disimpan permanen!');
-  };
-
-  const handleTestAppsScript = async () => {
-    if (!googleAppsScriptUrl.trim()) {
-      triggerToast('error', 'Masukkan URL Web App Google Apps Script terlebih dahulu.');
-      return;
+    if (isGoogleSheetConfigured()) {
+      triggerToast('success', 'Profil wilayah & periode pengusulan disimpan ke sistem dan Google Sheet!');
+    } else {
+      triggerToast('success', 'Profil wilayah dan periode pengusulan berhasil disimpan!');
     }
-    setIsTestingScript(true);
-    try {
-      const sheetName = targetSheetName.trim() || 'Uji Coba SI-SLKS';
-      const testPayload = {
-        action: 'tambahUsulan',
-        sheetName: sheetName,
-        waktuInput: new Date().toLocaleString('id-ID'),
-        nip: '198506142010011002',
-        nama: 'PEGAWAI UJI COBA KONEKSI, S.Kom.',
-        pangkat: 'Penata (III/c)',
-        jabatan: 'Pranata Komputer Ahli Muda',
-        unitKerja: sheetName,
-        slksUsul: 'X (10 Th)',
-        masaKerja: '14 Tahun 2 Bulan',
-        statusKelayakan: 'MS',
-        keteranganTms: '-',
-        slksLama: 'Belum Ada',
-        kabKota: kabKota || 'Kabupaten',
-        provinsi: provinsi || 'Provinsi',
-        kdWil: kdWil || '00.00',
-        tahunPengusulan: tahunPengusulan,
-      };
-
-      await fetch(googleAppsScriptUrl.trim(), {
-        method: 'POST',
-        mode: 'no-cors',
-        headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-        body: JSON.stringify(testPayload),
-      });
-
-      triggerToast('success', `Uji koneksi terkirim! Silakan periksa Google Sheet Anda pada tab/sheet "${sheetName}".`);
-    } catch (err: any) {
-      triggerToast('error', `Gagal mengirim uji coba: ${err?.message || 'Koneksi bermasalah'}`);
-    } finally {
-      setIsTestingScript(false);
-    }
-  };
-
-  const handleCopyScript = () => {
-    const code = getGoogleAppsScriptTemplateCode();
-    navigator.clipboard.writeText(code);
-    setCopiedScript(true);
-    setTimeout(() => setCopiedScript(false), 3000);
-    triggerToast('success', 'Kode Google Apps Script berhasil disalin ke clipboard!');
   };
 
   /**
@@ -290,55 +224,6 @@ export const MasterPengaturan: React.FC<MasterPengaturanProps> = ({
     reader.readAsText(file);
     // Reset file input agar bisa upload file yang sama jika diedit
     e.target.value = '';
-  };
-
-  // Handle Import dari Link Google Sheets Publik
-  const handleFetchGoogleSheetLink = async () => {
-    if (!googleSheetUrl.trim()) {
-      triggerToast('error', 'Silakan masukkan link Google Sheet Anda terlebih dahulu.');
-      return;
-    }
-
-    try {
-      setIsLoadingUrl(true);
-      const match = googleSheetUrl.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
-      if (!match || !match[1]) {
-        triggerToast('error', 'Tautan Google Sheet tidak valid. Salin link lengkap dari browser.');
-        setIsLoadingUrl(false);
-        return;
-      }
-
-      const sheetId = match[1];
-      const csvExportUrl = `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv`;
-
-      const response = await fetch(csvExportUrl);
-      if (!response.ok) {
-        throw new Error(
-          `Gagal menarik Google Sheet (Status: ${response.status}). Pastikan izin tautan disetel ke "Siapa saja yang memiliki link dapat melihat".`
-        );
-      }
-
-      const csvText = await response.text();
-      const parsed = parseRowsToPegawai(csvText, ',');
-
-      if (parsed.length === 0) {
-        triggerToast('error', 'Tautan terhubung, namun tidak ada baris NIP 18 digit yang valid.');
-        setIsLoadingUrl(false);
-        return;
-      }
-
-      // Langsung REPLACE data master dengan data baru sesuai Permintaan User #7
-      const res = onImportPegawai(parsed);
-      triggerToast(
-        'success',
-        `Sukses! ${res.total} data pegawai dari Google Sheet langsung tampil dan menggantikan data lama.`
-      );
-    } catch (err: any) {
-      console.error(err);
-      triggerToast('error', err.message || 'Gagal menarik data Google Sheet. Pastikan izin sheet publik.');
-    } finally {
-      setIsLoadingUrl(false);
-    }
   };
 
   // Unduh Template Sesuai Format Persis 5 Kolom: NIP, NAMA, PANGKAT, JABATAN, UNIT_KERJA
@@ -567,104 +452,9 @@ export const MasterPengaturan: React.FC<MasterPengaturanProps> = ({
               </button>
             </div>
           </form>
-
-          {/* Card: INTEGRASI GOOGLE SHEET & APPS SCRIPT (MULTI-OPD) */}
-          <div className="bg-white border border-teal-200/90 rounded-2xl p-6 shadow-xs space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center gap-2">
-                <div className="w-8 h-8 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 flex items-center justify-center font-bold">
-                  <FileSpreadsheet className="w-4 h-4" />
-                </div>
-                <div>
-                  <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-900">
-                    SINKRONISASI GOOGLE SHEET (APPS SCRIPT)
-                  </h2>
-                  <span className="text-[11px] text-emerald-800 font-semibold">
-                    1 Tampilan Web · Tab Sheet Otomatis per OPD
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="p-3 bg-emerald-50/80 border border-emerald-200 rounded-xl text-xs text-emerald-950 space-y-1">
-              <div className="font-bold flex items-center gap-1.5 text-emerald-900">
-                <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700 shrink-0" />
-                Solusi Multi-OPD & Anti Data Hilang:
-              </div>
-              <p className="text-[11px] text-emerald-800 leading-relaxed">
-                Tampilan web tetap 1 link, tapi saat usulan disimpan, datanya langsung terkirim otomatis ke Google Spreadsheet Anda dan dipisahkan ke sheet/tab masing-masing OPD sesuai nama Unit Kerja!
-              </p>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">
-                  URL Web App Google Apps Script:
-                </label>
-                <input
-                  type="url"
-                  value={googleAppsScriptUrl}
-                  onChange={(e) => setGoogleAppsScriptUrl(e.target.value)}
-                  placeholder="https://script.google.com/macros/s/AKfycb.../exec"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs font-mono outline-none focus:border-teal-600 bg-slate-50 focus:bg-white transition-all text-slate-800"
-                />
-                <span className="text-[10px] text-slate-500 mt-0.5 block">
-                  Didapatkan dari menu Deploy &gt; New deployment &gt; Web app di Google Sheets
-                </span>
-              </div>
-
-              <div>
-                <label className="block font-bold text-slate-700 mb-1">
-                  Nama Sheet / OPD Target:
-                </label>
-                <input
-                  type="text"
-                  value={targetSheetName}
-                  onChange={(e) => setTargetSheetName(e.target.value)}
-                  placeholder="Contoh: BKPSDM (Kosongkan jika ingin otomatis sesuai Unit Kerja)"
-                  className="w-full px-3 py-2 border border-slate-300 rounded-xl text-xs outline-none focus:border-teal-600 font-medium"
-                />
-                <span className="text-[10px] text-slate-500 mt-0.5 block">
-                  Jika dikosongkan, script otomatis membuatkan sheet baru berdasarkan Unit Kerja pegawai
-                </span>
-              </div>
-
-              <div className="pt-1 flex flex-col gap-2">
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={handleTestAppsScript}
-                    disabled={isTestingScript || !googleAppsScriptUrl.trim()}
-                    className="flex-1 py-2 px-3 bg-teal-50 hover:bg-teal-100 text-teal-900 border border-teal-300 font-bold rounded-xl text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-50"
-                  >
-                    <ExternalLink className="w-3.5 h-3.5 text-teal-700" />
-                    <span>{isTestingScript ? 'Mengirim Tes...' : 'Uji Kirim Data ke Google Sheet'}</span>
-                  </button>
-
-                  <button
-                    type="button"
-                    onClick={() => setShowAppsScriptModal(true)}
-                    className="py-2 px-3 bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold rounded-xl text-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-                  >
-                    <Code className="w-3.5 h-3.5 text-slate-600" />
-                    <span>Lihat Kode Script</span>
-                  </button>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={handleSimpanWilayah}
-                  className="w-full py-2.5 px-3 bg-gradient-to-r from-teal-700 to-emerald-700 hover:from-teal-800 hover:to-emerald-800 text-white font-bold rounded-xl text-xs shadow-xs transition-all flex items-center justify-center gap-1.5 cursor-pointer"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  <span>Simpan Pengaturan Google Apps Script</span>
-                </button>
-              </div>
-            </div>
-          </div>
         </div>
 
-        {/* Kolom Kanan: IMPOR DATA PEGAWAI (TEMPLATE 5 KOLOM SESUAI IMAGE.PNG & REPLACE LANGSUNG) */}
+        {/* Kolom Kanan: IMPOR DATA PEGAWAI (CSV / EXCEL) */}
         <div className="lg:col-span-7 space-y-6">
           <div className="bg-white border border-teal-100 rounded-2xl p-6 shadow-xs space-y-5">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-3">
@@ -674,45 +464,19 @@ export const MasterPengaturan: React.FC<MasterPengaturanProps> = ({
                 </div>
                 <div>
                   <h2 className="text-sm font-extrabold uppercase tracking-wider text-slate-900">
-                    IMPOR DATA PEGAWAI (GOOGLE SHEETS / EXCEL)
+                    IMPOR DATA PEGAWAI (CSV / EXCEL)
                   </h2>
                   <span className="text-[11px] text-slate-500">
                     Format 5 Kolom: NIP | NAMA | PANGKAT | JABATAN | UNIT_KERJA
                   </span>
                 </div>
               </div>
-
-              {/* Mode Selector (Tanpa Salin Tempel Sesuai Permintaan #4) */}
-              <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs font-semibold">
-                <button
-                  type="button"
-                  onClick={() => setImportMode('file')}
-                  className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                    importMode === 'file'
-                      ? 'bg-white text-teal-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Upload File CSV
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setImportMode('link')}
-                  className={`px-3 py-1 rounded-lg transition-all cursor-pointer ${
-                    importMode === 'link'
-                      ? 'bg-white text-teal-900 shadow-xs'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  Link Google Sheet
-                </button>
-              </div>
             </div>
 
-            {/* Visualisasi Template 5 Kolom Sesuai Persis dengan image.png */}
+            {/* Visualisasi Template 5 Kolom */}
             <div className="space-y-1.5">
               <span className="text-xs font-bold text-slate-700 block">
-                Format Tabel Sesuai Tangkapan Layar Anda (image.png):
+                Format Tabel 5 Kolom:
               </span>
               <div className="border border-teal-300 rounded-xl overflow-hidden bg-teal-50/40 text-xs">
                 <div className="grid grid-cols-5 text-center font-bold bg-teal-100/80 text-teal-950 py-2 divide-x divide-teal-300">
@@ -735,52 +499,24 @@ export const MasterPengaturan: React.FC<MasterPengaturanProps> = ({
               </p>
             </div>
 
-            {/* Mode 1: Upload File CSV */}
-            {importMode === 'file' && (
-              <div className="space-y-3 pt-2">
-                <div className="border-2 border-dashed border-teal-300 hover:border-teal-500 rounded-2xl p-6 text-center bg-teal-50/20 transition-all">
-                  <Upload className="w-8 h-8 text-teal-700 mx-auto mb-2" />
-                  <label className="block text-xs font-bold text-slate-800 mb-1">
-                    Pilih File CSV dari Komputer Anda
-                  </label>
-                  <p className="text-[11px] text-slate-500 mb-3">
-                    Unduh Google Sheet Anda sebagai CSV (File &gt; Download &gt; Comma Separated Values .csv)
-                  </p>
-                  <input
-                    type="file"
-                    accept=".csv,.txt"
-                    onChange={handleFileUpload}
-                    className="inline-block text-xs text-slate-700 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-teal-800 file:text-white hover:file:bg-teal-900 cursor-pointer"
-                  />
-                </div>
-              </div>
-            )}
-
-            {/* Mode 2: Link Google Sheet Publik */}
-            {importMode === 'link' && (
-              <div className="space-y-3 text-xs pt-2">
-                <p className="text-slate-600">
-                  Masukkan link Google Sheet Anda (pastikan izin berbagi disetel ke <em>"Siapa saja yang memiliki link dapat melihat"</em>):
+            {/* Upload File CSV */}
+            <div className="space-y-3 pt-2">
+              <div className="border-2 border-dashed border-teal-300 hover:border-teal-500 rounded-2xl p-6 text-center bg-teal-50/20 transition-all">
+                <Upload className="w-8 h-8 text-teal-700 mx-auto mb-2" />
+                <label className="block text-xs font-bold text-slate-800 mb-1">
+                  Pilih File CSV dari Komputer Anda
+                </label>
+                <p className="text-[11px] text-slate-500 mb-3">
+                  Simpan daftar pegawai sebagai CSV (Comma Separated Values .csv) lalu unggah di sini
                 </p>
-                <div className="relative">
-                  <input
-                    type="url"
-                    value={googleSheetUrl}
-                    onChange={(e) => setGoogleSheetUrl(e.target.value)}
-                    placeholder="https://docs.google.com/spreadsheets/d/.../edit?usp=sharing"
-                    className="w-full pl-3 pr-28 py-2.5 border border-slate-300 rounded-xl text-xs font-mono focus:border-teal-600 outline-none"
-                  />
-                  <button
-                    type="button"
-                    disabled={isLoadingUrl}
-                    onClick={handleFetchGoogleSheetLink}
-                    className="absolute right-1.5 top-1.5 bottom-1.5 px-3 bg-teal-800 hover:bg-teal-900 text-white rounded-lg font-bold text-xs transition-colors cursor-pointer disabled:opacity-50"
-                  >
-                    {isLoadingUrl ? 'Memuat...' : 'Tarik Data'}
-                  </button>
-                </div>
+                <input
+                  type="file"
+                  accept=".csv,.txt"
+                  onChange={handleFileUpload}
+                  className="inline-block text-xs text-slate-700 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-bold file:bg-teal-800 file:text-white hover:file:bg-teal-900 cursor-pointer"
+                />
               </div>
-            )}
+            </div>
           </div>
         </div>
       </div>
@@ -882,95 +618,6 @@ export const MasterPengaturan: React.FC<MasterPengaturanProps> = ({
           </div>
         </div>
       </div>
-
-      {/* Modal / Popup: Kode Google Apps Script Siap Pakai */}
-      {showAppsScriptModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 overflow-y-auto">
-          <div className="bg-white rounded-2xl max-w-3xl w-full max-h-[90vh] flex flex-col shadow-2xl border border-slate-200 overflow-hidden animate-scale-up">
-            <div className="flex items-center justify-between px-6 py-4 border-b border-slate-100 bg-slate-50/90">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-teal-100 text-teal-800 flex items-center justify-center font-bold">
-                  <Code className="w-4 h-4" />
-                </div>
-                <div>
-                  <h3 className="font-extrabold text-slate-900 text-sm sm:text-base">
-                    Kode Google Apps Script (Multi-OPD Support)
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    Tempel kode ini di menu Ekstensi &gt; Apps Script pada Google Sheet Anda
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowAppsScriptModal(false)}
-                className="w-8 h-8 rounded-lg bg-slate-200 hover:bg-slate-300 text-slate-700 font-bold flex items-center justify-center text-sm cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="p-6 overflow-y-auto space-y-4 text-xs">
-              <div className="p-3.5 bg-amber-50 border border-amber-200 rounded-xl text-amber-950 space-y-1">
-                <span className="font-bold flex items-center gap-1.5 text-amber-900">
-                  <HelpCircle className="w-4 h-4 text-amber-700 shrink-0" />
-                  Cara Kerja Multi-Sheet (1 Web, Sheet Masing-Masing OPD):
-                </span>
-                <p className="text-[11px] text-amber-800 leading-relaxed">
-                  Script ini secara otomatis memeriksa nama OPD / Unit Kerja pengusul. Jika sheet untuk OPD tersebut belum ada di spreadsheet Anda, script akan <strong>langsung membuatkan sheet tab baru secara otomatis</strong> lengkap dengan baris header hijau dan format teks NIP yang tidak terpotong!
-                </p>
-              </div>
-
-              <div className="space-y-1">
-                <div className="flex items-center justify-between">
-                  <span className="font-bold text-slate-700">Kode JavaScript (Apps Script):</span>
-                  <button
-                    type="button"
-                    onClick={handleCopyScript}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-teal-800 hover:bg-teal-900 text-white rounded-lg font-bold text-xs shadow-xs cursor-pointer transition-all"
-                  >
-                    {copiedScript ? <Check className="w-3.5 h-3.5 text-emerald-300" /> : <Copy className="w-3.5 h-3.5" />}
-                    <span>{copiedScript ? 'Tersalin ke Clipboard!' : 'Salin Seluruh Kode'}</span>
-                  </button>
-                </div>
-
-                <div className="relative">
-                  <pre className="bg-slate-900 text-teal-300 p-4 rounded-xl font-mono text-[11px] leading-relaxed overflow-x-auto max-h-80 select-all border border-slate-800">
-                    {getGoogleAppsScriptTemplateCode()}
-                  </pre>
-                </div>
-              </div>
-
-              <div className="bg-slate-50 border border-slate-200 rounded-xl p-4 text-[11px] space-y-1.5 text-slate-700">
-                <h4 className="font-bold text-slate-900 text-xs">Langkah Deploy di Google Spreadsheet:</h4>
-                <ol className="list-decimal list-inside space-y-1 leading-relaxed">
-                  <li>Buat file baru di Google Drive: <strong>Google Spreadsheet</strong>.</li>
-                  <li>Di menu atas Google Sheet, klik <strong>Ekstensi (Extensions)</strong> &gt; <strong>Apps Script</strong>.</li>
-                  <li>Hapus semua teks yang ada, lalu klik tombol <strong>Salin Seluruh Kode</strong> di atas dan Paste (Ctrl+V).</li>
-                  <li>Klik tombol ikon disket <strong>Simpan</strong> (Ctrl+S).</li>
-                  <li>Di pojok kanan atas, klik tombol biru <strong>Terapkan (Deploy)</strong> &gt; <strong>Penerapan baru (New deployment)</strong>.</li>
-                  <li>Klik ikon gerigi &gt; pilih jenis <strong>Aplikasi Web (Web app)</strong>.</li>
-                  <li>Pada bagian <em>Siapa yang memiliki akses (Who has access)</em>, wajib pilih <strong>Siapa saja (Anyone)</strong>.</li>
-                  <li>Klik <strong>Terapkan (Deploy)</strong>, berikan izin Google, lalu salin <strong>URL Aplikasi Web</strong> yang dihasilkan ke kolom URL di aplikasi ini!</li>
-                </ol>
-              </div>
-            </div>
-
-            <div className="px-6 py-3.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
-              <span className="text-[11px] text-slate-500">
-                Data akan aman tersimpan ganda (di laptop Anda & Google Spreadsheet).
-              </span>
-              <button
-                type="button"
-                onClick={() => setShowAppsScriptModal(false)}
-                className="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-800 rounded-xl text-xs font-bold transition-all cursor-pointer"
-              >
-                Tutup
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 };

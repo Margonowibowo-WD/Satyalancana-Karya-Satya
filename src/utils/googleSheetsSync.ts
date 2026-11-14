@@ -1,198 +1,241 @@
-import { UsulanSLKS, PengaturanInstansi } from '../types/slks';
+import { UsulanSLKS, PengaturanInstansi, Pegawai } from '../types/slks';
 import { getPangkatName } from '../data/pangkatData';
+import { GOOGLE_SHEET_CONFIG } from '../config/googleSheetConfig';
 
 export interface SyncResult {
   success: boolean;
   message: string;
 }
 
+export interface LoadedSheetData {
+  pengaturan: PengaturanInstansi | null;
+  pegawai: Pegawai[];
+  usulan: UsulanSLKS[];
+}
+
+export function getAppsScriptUrl(): string {
+  return (GOOGLE_SHEET_CONFIG.APPS_SCRIPT_URL || '').trim();
+}
+
+export function isGoogleSheetConfigured(): boolean {
+  return getAppsScriptUrl().startsWith('https://script.google.com/');
+}
+
 /**
- * Mengirim data satu usulan pegawai ke Web App Google Apps Script
- * Mendukung pembagian sheet per OPD/Unit Kerja ("tampilan web 1 tapi sheetnya masing-masing")
+ * Mengambil seluruh data dari Google Sheet (Master_Pengaturan, Master_Pegawai, Usulan_SLKS)
+ * agar tetap tersimpan saat refresh atau dibuka di komputer lain.
  */
-export async function sendUsulanToGoogleAppsScript(
-  usulan: UsulanSLKS,
+export async function fetchAllFromGoogleSheet(): Promise<LoadedSheetData | null> {
+  const scriptUrl = getAppsScriptUrl();
+  if (!scriptUrl) return null;
+
+  try {
+    const separator = scriptUrl.includes('?') ? '&' : '?';
+    const response = await fetch(`${scriptUrl}${separator}action=loadAll&t=${Date.now()}`, {
+      method: 'GET',
+      redirect: 'follow',
+    });
+
+    if (!response.ok) {
+      throw new Error(`HTTP ${response.status}`);
+    }
+
+    const data = await response.json();
+    if (data && data.status === 'ok') {
+      return {
+        pengaturan: data.pengaturan || null,
+        pegawai: Array.isArray(data.pegawai) ? data.pegawai : [],
+        usulan: Array.isArray(data.usulan) ? data.usulan : [],
+      };
+    }
+    return null;
+  } catch (error) {
+    console.error('Gagal memuat data dari Google Sheet:', error);
+    return null;
+  }
+}
+
+/**
+ * Menyimpan semua pengaturan Master Data (Kabupaten, Provinsi, Kode Wilayah, Periode)
+ * ke dalam tab Master_Pengaturan di Google Sheet.
+ */
+export async function syncPengaturanToGoogleSheet(
   config: PengaturanInstansi
 ): Promise<SyncResult> {
-  const scriptUrl = config.googleAppsScriptUrl?.trim();
+  const scriptUrl = getAppsScriptUrl();
   if (!scriptUrl) {
     return {
       success: false,
-      message: 'URL Google Apps Script belum dikonfigurasi di Master Pengaturan.',
+      message: 'URL Apps Script belum diisi di src/config/googleSheetConfig.ts',
     };
   }
 
-  // Tentukan nama sheet target: prioritas config.targetSheetName, jika kosong gunakan unit kerja pegawai, atau default 'Usulan SLKS'
-  const sheetName =
-    config.targetSheetName?.trim() ||
-    usulan.pegawai.unitKerja?.trim() ||
-    'Usulan SLKS';
-
-  const payload = {
-    action: 'tambahUsulan',
-    sheetName: sheetName,
-    waktuInput: new Date().toLocaleString('id-ID'),
-    nip: usulan.pegawai.nip,
-    nama: usulan.pegawai.nama,
-    pangkat: getPangkatName(usulan.pegawai.kdPangkat, usulan.pegawai.namaPangkat),
-    jabatan: usulan.pegawai.jabatan,
-    unitKerja: usulan.pegawai.unitKerja,
-    slksUsul: `${usulan.slksUsul} (${usulan.slksUsul === 'XXX' ? '30 Th' : usulan.slksUsul === 'XX' ? '20 Th' : '10 Th'})`,
-    masaKerja: `${usulan.mkPnsTahun} Tahun ${usulan.mkPnsBulan} Bulan`,
-    statusKelayakan: usulan.statusKelayakan,
-    keteranganTms: usulan.keteranganTms || '-',
-    slksLama: usulan.slksLamaTingkat ? `${usulan.slksLamaTingkat} (${usulan.slksLamaNoKeppres || '-'})` : 'Belum Ada',
-    kabKota: config.kabKota || usulan.pegawai.kabKota,
-    provinsi: config.provinsi || usulan.pegawai.provinsi,
-    kdWil: config.kdWil || usulan.pegawai.kdWil,
-    tahunPengusulan: usulan.tahunPengusulan,
-    bulanPengusulan: usulan.bulanPengusulan,
-  };
-
   try {
-    // Mode 'no-cors' digunakan untuk Google Apps Script Web App agar tidak terblokir oleh browser CORS
     await fetch(scriptUrl, {
       method: 'POST',
       mode: 'no-cors',
-      headers: {
-        'Content-Type': 'text/plain;charset=utf-8',
-      },
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'simpanPengaturan',
+        kabKota: config.kabKota,
+        provinsi: config.provinsi,
+        kdWil: config.kdWil,
+        bulanPengusulan: config.bulanPengusulan || 8,
+        tahunPengusulan: config.tahunPengusulan || 2026,
+      }),
+    });
+
+    return {
+      success: true,
+      message: 'Pengaturan Master Data berhasil disimpan ke Google Sheet!',
+    };
+  } catch (error: any) {
+    console.error('Error syncing pengaturan:', error);
+    return {
+      success: false,
+      message: `Gagal menyimpan pengaturan ke Google Sheet: ${error?.message || 'Koneksi error'}`,
+    };
+  }
+}
+
+/**
+ * Menyimpan daftar Master Pegawai hasil impor ke tab Master_Pegawai di Google Sheet.
+ */
+export async function syncPegawaiListToGoogleSheet(
+  pegawaiList: Pegawai[]
+): Promise<SyncResult> {
+  const scriptUrl = getAppsScriptUrl();
+  if (!scriptUrl) {
+    return {
+      success: false,
+      message: 'URL Apps Script belum diisi di src/config/googleSheetConfig.ts',
+    };
+  }
+
+  try {
+    await fetch(scriptUrl, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'simpanPegawai',
+        pegawaiList: pegawaiList.map((p) => ({
+          nip: p.nip,
+          nama: p.nama,
+          kdPangkat: p.kdPangkat,
+          namaPangkat: p.namaPangkat,
+          jabatan: p.jabatan,
+          unitKerja: p.unitKerja,
+          jenisKelamin: p.jenisKelamin,
+          tanggalLahir: p.tanggalLahir,
+          tmtCpns: p.tmtCpns,
+        })),
+      }),
+    });
+
+    return {
+      success: true,
+      message: `${pegawaiList.length} data pegawai berhasil disimpan ke Google Sheet!`,
+    };
+  } catch (error: any) {
+    console.error('Error syncing pegawai list:', error);
+    return {
+      success: false,
+      message: `Gagal menyimpan pegawai ke Google Sheet: ${error?.message || 'Koneksi error'}`,
+    };
+  }
+}
+
+/**
+ * Mengirim / memperbarui satu usulan SLKS ke tab Usulan_SLKS di Google Sheet.
+ */
+export async function sendUsulanToGoogleAppsScript(
+  usulan: UsulanSLKS,
+  config?: PengaturanInstansi
+): Promise<SyncResult> {
+  const scriptUrl = getAppsScriptUrl();
+  if (!scriptUrl) {
+    return {
+      success: false,
+      message: 'URL Apps Script belum diisi di src/config/googleSheetConfig.ts',
+    };
+  }
+
+  const payload = {
+    action: 'tambahUsulan',
+    id: usulan.id,
+    tanggalUsulan: usulan.tanggalUsulan,
+    nip: usulan.pegawai.nip,
+    nama: usulan.pegawai.nama,
+    kdPangkat: usulan.pegawai.kdPangkat,
+    namaPangkat: getPangkatName(usulan.pegawai.kdPangkat, usulan.pegawai.namaPangkat),
+    jabatan: usulan.pegawai.jabatan,
+    unitKerja: usulan.pegawai.unitKerja,
+    jenisKelamin: usulan.pegawai.jenisKelamin,
+    tanggalLahir: usulan.pegawai.tanggalLahir,
+    tmtCpns: usulan.pegawai.tmtCpns,
+    noSkHukdis: usulan.pegawai.noSkHukdis || '',
+    tmtHukdis: usulan.pegawai.tmtHukdis || '',
+    noSkCltn: usulan.pegawai.noSkCltn || '',
+    tmtCltn: usulan.pegawai.tmtCltn || '',
+    slksLamaTingkat: usulan.slksLamaTingkat || '',
+    slksLamaNoKeppres: usulan.slksLamaNoKeppres || '',
+    slksLamaTglKeppres: usulan.slksLamaTglKeppres || '',
+    slksUsul: usulan.slksUsul,
+    mkPnsTahun: usulan.mkPnsTahun,
+    mkPnsBulan: usulan.mkPnsBulan,
+    bulanPengusulan: usulan.bulanPengusulan,
+    tahunPengusulan: usulan.tahunPengusulan,
+    statusKelayakan: usulan.statusKelayakan,
+    keteranganTms: usulan.keteranganTms || '',
+    kabKota: config?.kabKota || usulan.pegawai.kabKota,
+    provinsi: config?.provinsi || usulan.pegawai.provinsi,
+    kdWil: config?.kdWil || usulan.pegawai.kdWil,
+  };
+
+  try {
+    await fetch(scriptUrl, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
       body: JSON.stringify(payload),
     });
 
     return {
       success: true,
-      message: `Tersinkronisasi ke Google Sheet (Sheet: "${sheetName}")!`,
+      message: 'Usulan berhasil disimpan ke Google Sheet!',
     };
   } catch (error: any) {
     console.error('Error syncing to Google Apps Script:', error);
     return {
       success: false,
-      message: `Gagal mengirim ke Google Apps Script: ${error?.message || 'Koneksi error'}`,
+      message: `Gagal mengirim ke Google Sheet: ${error?.message || 'Koneksi error'}`,
     };
   }
 }
 
 /**
- * Script Google Apps Script yang siap di-copy-paste ke Google Sheets
- * Mendukung multi-sheet otomatis berdasarkan OPD/Unit Kerja
+ * Menghapus satu usulan dari tab Usulan_SLKS di Google Sheet.
  */
-export function getGoogleAppsScriptTemplateCode(): string {
-  return `/**
- * ==============================================================================
- * KODE GOOGLE APPS SCRIPT - SISTEM PENGUSULAN SATYALANCANA KARYA SATYA (SI-SLKS)
- * ==============================================================================
- * Petunjuk Pemasangan:
- * 1. Buka Google Sheet Anda (buat file spreadsheet baru).
- * 2. Klik menu "Ekstensi" (Extensions) -> "Apps Script".
- * 3. Hapus semua kode yang ada, lalu Paste seluruh kode di bawah ini.
- * 4. Klik tombol "Simpan" (ikon disket).
- * 5. Klik tombol "Terapkan" (Deploy) -> "Penerapan baru" (New deployment).
- * 6. Pilih jenis: "Aplikasi Web" (Web app).
- * 7. Konfigurasi:
- *    - Deskripsi: API Usulan SLKS
- *    - Jalankan sebagai: "Saya" (Me)
- *    - Siapa yang memiliki akses: "Siapa saja" (Anyone) -> SANGAT PENTING!
- * 8. Klik "Terapkan" (Deploy), berikan izin akses Google akun Anda.
- * 9. Salin URL Aplikasi Web yang diberikan, lalu tempel di menu Master Data SI-SLKS!
- */
-
-function doPost(e) {
-  var lock = LockService.getScriptLock();
-  // Kunci script selama 15 detik agar tidak bentrok saat banyak yang input bersamaan
-  lock.tryLock(15000);
-  
-  try {
-    var ss = SpreadsheetApp.getActiveSpreadsheet();
-    var data = JSON.parse(e.postData.contents);
-    
-    // Nama sheet otomatis sesuai OPD / Unit Kerja atau target sheet yang ditentukan
-    // Ini memungkinkan: 1 TAMPILAN WEB, TAPI SHEETNYA MASING-MASING OPD!
-    var sheetName = data.sheetName || 'Usulan SLKS';
-    
-    // Ambil sheet atau buat baru jika belum ada
-    var sheet = ss.getSheetByName(sheetName);
-    if (!sheet) {
-      sheet = ss.insertSheet(sheetName);
-      
-      // Buat Header Tabel Resmi
-      var headers = [
-        'No',
-        'Waktu Input',
-        'NIP (18 Digit)',
-        'Nama Pegawai',
-        'Pangkat / Golongan',
-        'Jabatan',
-        'Unit Kerja / OPD',
-        'SLKS Diusulkan',
-        'Masa Kerja PNS',
-        'Kelayakan',
-        'Keterangan TMS',
-        'SLKS Sebelumnya',
-        'Kabupaten',
-        'Provinsi',
-        'Kode Wilayah',
-        'Tahun Usul'
-      ];
-      
-      sheet.appendRow(headers);
-      
-      // Format Header Sheet Baru (Warna Hijau Teal & Teks Tebal)
-      var headerRange = sheet.getRange(1, 1, 1, headers.length);
-      headerRange.setBackground('#0f766e');
-      headerRange.setFontColor('#ffffff');
-      headerRange.setFontWeight('bold');
-      sheet.setFrozenRows(1);
-    }
-    
-    // Tentukan nomor urut berikutnya
-    var lastRow = sheet.getLastRow();
-    var noUrut = lastRow; // karena baris 1 header
-    
-    // Buat baris data
-    var newRow = [
-      noUrut,
-      data.waktuInput || new Date().toLocaleString('id-ID'),
-      "'" + String(data.nip), // Petik satu agar NIP diperlakukan sebagai teks murni (tidak diubah angka)
-      data.nama,
-      data.pangkat,
-      data.jabatan,
-      data.unitKerja,
-      data.slksUsul,
-      data.masaKerja,
-      data.statusKelayakan,
-      data.keteranganTms || '-',
-      data.slksLama || '-',
-      data.kabKota || '-',
-      data.provinsi || '-',
-      data.kdWil || '-',
-      data.tahunPengusulan || new Date().getFullYear()
-    ];
-    
-    sheet.appendRow(newRow);
-    
-    return ContentService.createTextOutput(JSON.stringify({
-      result: 'success',
-      sheet: sheetName,
-      row: lastRow + 1
-    })).setMimeType(ContentService.MimeType.JSON);
-    
-  } catch (err) {
-    return ContentService.createTextOutput(JSON.stringify({
-      result: 'error',
-      message: err.toString()
-    })).setMimeType(ContentService.MimeType.JSON);
-    
-  } finally {
-    lock.releaseLock();
+export async function deleteUsulanFromGoogleSheet(id: string): Promise<SyncResult> {
+  const scriptUrl = getAppsScriptUrl();
+  if (!scriptUrl) {
+    return { success: false, message: 'Apps Script belum dikonfigurasi' };
   }
-}
 
-function doGet(e) {
-  return ContentService.createTextOutput(JSON.stringify({
-    status: 'online',
-    message: 'SI-SLKS Web App Receiver Active!'
-  })).setMimeType(ContentService.MimeType.JSON);
-}
-`;
+  try {
+    await fetch(scriptUrl, {
+      method: 'POST',
+      mode: 'no-cors',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({
+        action: 'hapusUsulan',
+        id,
+      }),
+    });
+    return { success: true, message: 'Usulan dihapus dari Google Sheet.' };
+  } catch (error: any) {
+    console.error('Error deleting from Google Sheet:', error);
+    return { success: false, message: error?.message || 'Gagal menghapus dari Google Sheet' };
+  }
 }

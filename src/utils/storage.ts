@@ -196,6 +196,12 @@ export function deleteUsulan(id: string): UsulanSLKS[] {
   return sorted;
 }
 
+export function replaceUsulanList(incoming: UsulanSLKS[]): UsulanSLKS[] {
+  const sorted = sortUsulanList(incoming);
+  localStorage.setItem(STORAGE_KEYS.USULAN, JSON.stringify(sorted));
+  return sorted;
+}
+
 export function updateUsulanStatus(
   id: string,
   status: UsulanSLKS['statusUsulan'],

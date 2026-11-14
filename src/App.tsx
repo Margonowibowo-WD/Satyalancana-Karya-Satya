@@ -14,8 +14,16 @@ import {
   getPengaturanInstansi,
   savePengaturanInstansi,
   replacePegawaiList,
+  replaceUsulanList,
   deletePegawai,
 } from './utils/storage';
+import {
+  isGoogleSheetConfigured,
+  fetchAllFromGoogleSheet,
+  syncPengaturanToGoogleSheet,
+  syncPegawaiListToGoogleSheet,
+  deleteUsulanFromGoogleSheet,
+} from './utils/googleSheetsSync';
 import { Pegawai, UsulanSLKS, PengaturanInstansi } from './types/slks';
 import { Award, RefreshCw, Heart } from 'lucide-react';
 
@@ -26,11 +34,29 @@ export default function App() {
   const [pengaturan, setPengaturan] = useState<PengaturanInstansi>(getPengaturanInstansi());
   const [selectedUsulanForEdit, setSelectedUsulanForEdit] = useState<UsulanSLKS | null>(null);
 
-  // Load initial data from localStorage
+  // Load initial data from localStorage, lalu sinkronkan dari Google Sheet (jika URL sudah diisi di src/config/googleSheetConfig.ts)
   useEffect(() => {
     setPegawaiList(getPegawaiList());
     setUsulanList(getUsulanList());
     setPengaturan(getPengaturanInstansi());
+
+    if (isGoogleSheetConfigured()) {
+      fetchAllFromGoogleSheet().then((remote) => {
+        if (!remote) return;
+        if (remote.pengaturan && (remote.pengaturan.kabKota || remote.pengaturan.provinsi || remote.pengaturan.kdWil)) {
+          savePengaturanInstansi(remote.pengaturan);
+          setPengaturan(remote.pengaturan);
+        }
+        if (remote.pegawai && remote.pegawai.length > 0) {
+          replacePegawaiList(remote.pegawai);
+          setPegawaiList(getPegawaiList());
+        }
+        if (remote.usulan && remote.usulan.length > 0) {
+          const sorted = replaceUsulanList(remote.usulan);
+          setUsulanList(sorted);
+        }
+      });
+    }
   }, []);
 
   const handleSaveUsulan = (usulan: UsulanSLKS) => {
@@ -43,6 +69,9 @@ export default function App() {
   const handleDeleteUsulan = (id: string) => {
     const updated = deleteUsulan(id);
     setUsulanList(updated);
+    if (isGoogleSheetConfigured()) {
+      deleteUsulanFromGoogleSheet(id);
+    }
   };
 
   const handleEditUsulan = (usulan: UsulanSLKS) => {
@@ -64,17 +93,26 @@ export default function App() {
   const handleSavePengaturan = (newConfig: PengaturanInstansi) => {
     savePengaturanInstansi(newConfig);
     setPengaturan(newConfig);
+    if (isGoogleSheetConfigured()) {
+      syncPengaturanToGoogleSheet(newConfig);
+    }
   };
 
   const handleImportPegawai = (incoming: Pegawai[]) => {
     const res = replacePegawaiList(incoming);
     setPegawaiList(getPegawaiList());
+    if (isGoogleSheetConfigured()) {
+      syncPegawaiListToGoogleSheet(incoming);
+    }
     return res;
   };
 
   const handleDeletePegawai = (nip: string) => {
     const updated = deletePegawai(nip);
     setPegawaiList(updated);
+    if (isGoogleSheetConfigured()) {
+      syncPegawaiListToGoogleSheet(updated);
+    }
   };
 
   // Langsung usulkan pegawai dari daftar Master
@@ -90,8 +128,8 @@ export default function App() {
         mkHukdisTahun: 0,
         mkHukdisBulan: 0,
         slksUsul: 'X',
-        bulanPengusulan: new Date().getMonth() + 1,
-        tahunPengusulan: new Date().getFullYear(),
+        bulanPengusulan: pengaturan.bulanPengusulan || 8,
+        tahunPengusulan: pengaturan.tahunPengusulan || 2026,
         statusKelayakan: 'MS',
         statusUsulan: 'Draf',
         tanggalUsulan: new Date().toISOString().split('T')[0],
