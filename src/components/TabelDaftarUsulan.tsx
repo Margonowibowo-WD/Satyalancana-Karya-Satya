@@ -1,67 +1,43 @@
 import React, { useState, useMemo } from 'react';
 import { UsulanSLKS, TingkatSLKS, StatusKelayakan, PengaturanInstansi } from '../types/slks';
 import { MedalBadge } from './MedalBadge';
-import { getPangkatName } from '../data/pangkatData';
+import { getPangkatName, DAFTAR_BULAN } from '../data/pangkatData';
 import { formatNIP } from '../utils/nipParser';
 import { exportToCSV10Kolom, prepareBKNRows } from '../utils/exportBKN';
 import { sortUsulanList } from '../utils/storage';
 import {
   Search,
-  Filter,
   Download,
   Edit,
   Trash2,
-  Printer,
   CheckCircle2,
   AlertCircle,
-  Clock,
-  Eye,
-  FileSpreadsheet,
   Award,
   Users,
-  ShieldCheck,
-  PlusCircle,
-  ChevronDown,
-  ChevronUp,
   RotateCcw,
-  Sparkles,
 } from 'lucide-react';
 
 interface TabelDaftarUsulanProps {
   usulanList: UsulanSLKS[];
   onEditUsulan: (usulan: UsulanSLKS) => void;
   onDeleteUsulan: (id: string) => void;
-  onUpdateStatusWorkflow?: (
-    id: string,
-    status: UsulanSLKS['statusUsulan'],
-    noKeppres?: string,
-    tglKeppres?: string
-  ) => void;
   pengaturan?: PengaturanInstansi;
   onExportBackup?: () => void;
-  onNavigateToInput?: () => void;
 }
 
 export const TabelDaftarUsulan: React.FC<TabelDaftarUsulanProps> = ({
   usulanList,
   onEditUsulan,
   onDeleteUsulan,
-  onUpdateStatusWorkflow,
   pengaturan,
   onExportBackup,
-  onNavigateToInput,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterKelayakan, setFilterKelayakan] = useState<StatusKelayakan | 'ALL'>('ALL');
   const [filterTingkat, setFilterTingkat] = useState<TingkatSLKS | 'ALL'>('ALL');
   const [detailModalUsulan, setDetailModalUsulan] = useState<UsulanSLKS | null>(null);
+  const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
-  // Modal Update Status Keppres
-  const [keppresModalUsulan, setKeppresModalUsulan] = useState<UsulanSLKS | null>(null);
-  const [inputNoKeppres, setInputNoKeppres] = useState('');
-  const [inputTglKeppres, setInputTglKeppres] = useState('');
-
-  // Perhitungan Statistik Real-time
   const total = usulanList.length;
   const countMS = usulanList.filter((u) => u.statusKelayakan === 'MS').length;
   const countTMS = usulanList.filter((u) => u.statusKelayakan === 'TMS').length;
@@ -70,7 +46,6 @@ export const TabelDaftarUsulan: React.FC<TabelDaftarUsulanProps> = ({
   const count30 = usulanList.filter((u) => u.slksUsul === 'XXX').length;
   const msPercentage = total > 0 ? Math.round((countMS / total) * 100) : 0;
 
-  // Filtering Logic dengan pengurutan otomatis: 1. SLKS 30>10, 2. Pangkat tertinggi>terendah, 3. Umur tertua>termuda
   const filteredList = useMemo(() => {
     const list = usulanList.filter((item) => {
       const q = searchTerm.toLowerCase();
@@ -83,16 +58,12 @@ export const TabelDaftarUsulan: React.FC<TabelDaftarUsulanProps> = ({
 
       const matchKelayakan =
         filterKelayakan === 'ALL' || item.statusKelayakan === filterKelayakan;
-
       const matchTingkat = filterTingkat === 'ALL' || item.slksUsul === filterTingkat;
-
       return matchSearch && matchKelayakan && matchTingkat;
     });
-
     return sortUsulanList(list);
   }, [usulanList, searchTerm, filterKelayakan, filterTingkat]);
 
-  // Ekspor 10 Kolom Format Resmi BKN dengan perlindungan format Teks (NIP tidak berubah ke notasi ilmiah)
   const handleExportCSV10Kolom = () => {
     const rows = prepareBKNRows(filteredList, pengaturan);
     exportToCSV10Kolom(
@@ -101,264 +72,207 @@ export const TabelDaftarUsulan: React.FC<TabelDaftarUsulanProps> = ({
     );
   };
 
-  const handleSimpanKeppres = () => {
-    if (!keppresModalUsulan || !onUpdateStatusWorkflow) return;
-    onUpdateStatusWorkflow(
-      keppresModalUsulan.id,
-      'Keppres Terbit',
-      inputNoKeppres,
-      inputTglKeppres
-    );
-    setKeppresModalUsulan(null);
-  };
+  const bulanLabel =
+    DAFTAR_BULAN.find((b) => b.value === (pengaturan?.bulanPengusulan || 8))?.label || 'Agustus';
 
   return (
-    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
-      {/* ============================================================== */}
-      {/* 1. BAGIAN STATISTIK & HEADER EKSEKUTIF (GABUNGAN & DESAIN SEGAR) */}
-      {/* ============================================================== */}
-      <div className="bg-white border border-teal-100 rounded-2xl p-6 sm:p-7 shadow-xs space-y-6">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2">
-              <span className="px-3 py-1 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-[11px] font-bold uppercase tracking-wider">
-                {pengaturan?.namaInstansi || 'Sistem Nasional RI'}
-              </span>
-              <span className="text-slate-400 text-xs">·</span>
-              <span className="text-xs text-slate-500 font-medium">
-                Rekapitulasi & Statistik Terpadu
-              </span>
-            </div>
-            <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-slate-900">
-              DAFTAR USULAN & STATISTIK SATYALANCANA
-            </h1>
-          </div>
-
-          {/* Action Buttons Toolbar: Ekspor CSV 10 Kolom & Cadangkan Data */}
-          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={handleExportCSV10Kolom}
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-bold text-white bg-gradient-to-r from-teal-700 to-emerald-700 hover:from-teal-800 hover:to-emerald-800 rounded-xl shadow-xs hover:shadow transition-all cursor-pointer"
-              title="Unduh file CSV 10 kolom BKN dengan pengunci teks NIP (formula =NIP)"
-            >
-              <Download className="w-4 h-4" />
-              <span>Ekspor CSV (10 Kolom)</span>
-            </button>
-
-            {onExportBackup && (
-              <button
-                type="button"
-                onClick={onExportBackup}
-                className="inline-flex items-center gap-2 px-3.5 py-2.5 text-xs sm:text-sm font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-xl transition-colors cursor-pointer"
-                title="Cadangkan seluruh basis data ke file JSON agar tidak hilang"
-              >
-                <Download className="w-4 h-4 text-slate-600" />
-                <span>Cadangkan Data (JSON)</span>
-              </button>
-            )}
-          </div>
+    <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5">
+      {/* Header & Actions */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+            Daftar Usulan & Statistik
+          </h1>
+          <p className="text-xs text-slate-500 mt-0.5">
+            {pengaturan?.kabKota || 'Pemerintah Daerah'} · Periode {bulanLabel}{' '}
+            {pengaturan?.tahunPengusulan || 2026}
+          </p>
         </div>
 
-        {/* ============================================================== */}
-        {/* KARTU STATISTIK METRIK BERSIH, MODERN & INTERAKTIF              */}
-        {/* ============================================================== */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 pt-2">
-          {/* Metrik 1: Total Usulan */}
-          <div
-            onClick={() => {
-              setFilterKelayakan('ALL');
-              setFilterTingkat('ALL');
-            }}
-            className={`p-4 rounded-xl border transition-all cursor-pointer ${
-              filterKelayakan === 'ALL' && filterTingkat === 'ALL'
-                ? 'bg-slate-900 text-white border-slate-900 shadow-md ring-2 ring-slate-800/20'
-                : 'bg-slate-50 hover:bg-slate-100/80 text-slate-800 border-slate-200'
-            }`}
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={handleExportCSV10Kolom}
+            className="inline-flex items-center gap-2 px-4 py-2 text-xs sm:text-sm font-bold text-white bg-teal-700 hover:bg-teal-800 rounded-lg transition-colors cursor-pointer"
           >
-            <div className="flex items-center justify-between">
-              <span className={`text-[11px] font-bold uppercase tracking-wider ${
-                filterKelayakan === 'ALL' && filterTingkat === 'ALL' ? 'text-slate-300' : 'text-slate-500'
-              }`}>
-                Total Usulan
-              </span>
-              <Users className={`w-4 h-4 ${
-                filterKelayakan === 'ALL' && filterTingkat === 'ALL' ? 'text-teal-400' : 'text-slate-400'
-              }`} />
-            </div>
-            <div className="text-2xl font-black font-mono tabular-nums mt-1.5">
-              {total} <span className="text-xs font-normal opacity-80">PNS</span>
-            </div>
-            <p className={`text-[11px] mt-1 ${
-              filterKelayakan === 'ALL' && filterTingkat === 'ALL' ? 'text-slate-300' : 'text-slate-500'
-            }`}>
-              Klik untuk tampilkan semua
-            </p>
-          </div>
-
-          {/* Metrik 2: Memenuhi Syarat (MS) */}
-          <div
-            onClick={() => setFilterKelayakan('MS')}
-            className={`p-4 rounded-xl border transition-all cursor-pointer ${
-              filterKelayakan === 'MS'
-                ? 'bg-emerald-800 text-white border-emerald-800 shadow-md ring-2 ring-emerald-500/20'
-                : 'bg-emerald-50/70 hover:bg-emerald-100/70 text-emerald-950 border-emerald-200'
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <span className={`text-[11px] font-bold uppercase tracking-wider ${
-                filterKelayakan === 'MS' ? 'text-emerald-200' : 'text-emerald-800'
-              }`}>
-                Memenuhi Syarat (MS)
-              </span>
-              <CheckCircle2 className={`w-4 h-4 ${
-                filterKelayakan === 'MS' ? 'text-emerald-300' : 'text-emerald-600'
-              }`} />
-            </div>
-            <div className="text-2xl font-black font-mono tabular-nums mt-1.5">
-              {countMS} <span className="text-xs font-normal opacity-85">({msPercentage}%)</span>
-            </div>
-            {/* Progress bar visual */}
-            <div className="w-full bg-emerald-200/50 rounded-full h-1.5 mt-2 overflow-hidden">
-              <div
-                className={`h-full rounded-full ${filterKelayakan === 'MS' ? 'bg-emerald-300' : 'bg-emerald-600'}`}
-                style={{ width: `${msPercentage}%` }}
-              />
-            </div>
-          </div>
-
-          {/* Metrik 3: Tidak Memenuhi Syarat (TMS) */}
-          <div
-            onClick={() => setFilterKelayakan('TMS')}
-            className={`p-4 rounded-xl border transition-all cursor-pointer ${
-              filterKelayakan === 'TMS'
-                ? 'bg-rose-900 text-white border-rose-900 shadow-md ring-2 ring-rose-500/20'
-                : 'bg-rose-50/80 hover:bg-rose-100/80 text-rose-950 border-rose-200'
-            }`}
-          >
-            <div className="flex items-center justify-between">
-              <span className={`text-[11px] font-bold uppercase tracking-wider ${
-                filterKelayakan === 'TMS' ? 'text-rose-200' : 'text-rose-800'
-              }`}>
-                Tidak Memenuhi (TMS)
-              </span>
-              <AlertCircle className={`w-4 h-4 ${
-                filterKelayakan === 'TMS' ? 'text-rose-300' : 'text-rose-600'
-              }`} />
-            </div>
-            <div className="text-2xl font-black font-mono tabular-nums mt-1.5">
-              {countTMS} <span className="text-xs font-normal opacity-80">PNS</span>
-            </div>
-            <p className={`text-[11px] mt-1 ${
-              filterKelayakan === 'TMS' ? 'text-rose-200' : 'text-rose-700'
-            }`}>
-              {countTMS > 0 ? 'Klik untuk tinjau alasan TMS' : 'Nihil (Semua Memenuhi)'}
-            </p>
-          </div>
-
-          {/* Metrik 4: Distribusi Jenjang Tanda Kehormatan (10, 20, 30 Thn) */}
-          <div className="p-3.5 bg-amber-50/70 border border-amber-200 rounded-xl flex flex-col justify-between">
-            <div className="flex items-center justify-between">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-amber-900">
-                Jenjang Tanda Kehormatan
-              </span>
-              <Award className="w-4 h-4 text-amber-600" />
-            </div>
-            <div className="grid grid-cols-3 gap-1.5 mt-2">
-              <button
-                type="button"
-                onClick={() => setFilterTingkat(filterTingkat === 'X' ? 'ALL' : 'X')}
-                className={`py-1.5 px-1 rounded-lg text-center transition-all cursor-pointer ${
-                  filterTingkat === 'X'
-                    ? 'bg-amber-700 text-white font-bold shadow-xs'
-                    : 'bg-white/80 hover:bg-white text-amber-950 border border-amber-200'
-                }`}
-              >
-                <div className="text-[10px] font-semibold opacity-75">10 Th (X)</div>
-                <div className="text-base font-extrabold font-mono">{count10}</div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setFilterTingkat(filterTingkat === 'XX' ? 'ALL' : 'XX')}
-                className={`py-1.5 px-1 rounded-lg text-center transition-all cursor-pointer ${
-                  filterTingkat === 'XX'
-                    ? 'bg-slate-700 text-white font-bold shadow-xs'
-                    : 'bg-white/80 hover:bg-white text-slate-800 border border-slate-300'
-                }`}
-              >
-                <div className="text-[10px] font-semibold opacity-75">20 Th (XX)</div>
-                <div className="text-base font-extrabold font-mono">{count20}</div>
-              </button>
-
-              <button
-                type="button"
-                onClick={() => setFilterTingkat(filterTingkat === 'XXX' ? 'ALL' : 'XXX')}
-                className={`py-1.5 px-1 rounded-lg text-center transition-all cursor-pointer ${
-                  filterTingkat === 'XXX'
-                    ? 'bg-yellow-600 text-white font-bold shadow-xs'
-                    : 'bg-white/80 hover:bg-white text-yellow-950 border border-yellow-300'
-                }`}
-              >
-                <div className="text-[10px] font-semibold opacity-75">30 Th (XXX)</div>
-                <div className="text-base font-extrabold font-mono">{count30}</div>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        {/* Security & Offline Reassurance Banner (Menghilangkan Kecemasan Data Hilang) */}
-        <div className="flex items-center justify-between gap-3 p-3.5 bg-gradient-to-r from-teal-50/70 via-emerald-50/50 to-slate-50 border border-teal-200/80 rounded-xl text-xs text-slate-700">
-          <div className="flex items-center gap-2.5">
-            <div className="w-7 h-7 rounded-lg bg-teal-100 text-teal-800 flex items-center justify-center shrink-0">
-              <ShieldCheck className="w-4 h-4" />
-            </div>
-            <div>
-              <span className="font-bold text-teal-950">
-                Penyimpanan Data Permanen di Perangkat Ini
-              </span>
-              <span className="hidden sm:inline text-slate-500 ml-1.5">
-                · Data tersimpan otomatis di browser laptop Anda, tidak akan hilang saat browser ditutup, offline, atau laptop dimatikan.
-              </span>
-            </div>
-          </div>
+            <Download className="w-4 h-4" />
+            <span>Ekspor CSV (10 Kolom)</span>
+          </button>
           {onExportBackup && (
             <button
               type="button"
               onClick={onExportBackup}
-              className="text-xs font-bold text-teal-800 hover:text-teal-950 underline shrink-0 cursor-pointer"
+              className="inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-semibold text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg transition-colors cursor-pointer"
             >
-              Simpan Cadangan File (.json)
+              <Download className="w-4 h-4 text-slate-500" />
+              <span>Cadangkan JSON</span>
             </button>
           )}
         </div>
+      </div>
 
-        {/* ============================================================== */}
-        {/* PENCARIAN & KONTROL FILTER TABEL                               */}
-        {/* ============================================================== */}
-        <div className="pt-2 border-t border-slate-100 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
-          {/* Search Box */}
+      {/* 4 Interactive Stat Cards */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <button
+          type="button"
+          onClick={() => {
+            setFilterKelayakan('ALL');
+            setFilterTingkat('ALL');
+          }}
+          className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
+            filterKelayakan === 'ALL' && filterTingkat === 'ALL'
+              ? 'bg-slate-900 text-white border-slate-900'
+              : 'bg-white hover:bg-slate-50 text-slate-800 border-slate-200'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span
+              className={`text-xs font-semibold ${
+                filterKelayakan === 'ALL' && filterTingkat === 'ALL'
+                  ? 'text-slate-300'
+                  : 'text-slate-500'
+              }`}
+            >
+              Total Usulan
+            </span>
+            <Users
+              className={`w-4 h-4 ${
+                filterKelayakan === 'ALL' && filterTingkat === 'ALL'
+                  ? 'text-teal-400'
+                  : 'text-slate-400'
+              }`}
+            />
+          </div>
+          <div className="text-2xl font-bold font-mono tabular-nums mt-1.5">
+            {total} <span className="text-xs font-sans font-normal opacity-75">ASN</span>
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setFilterKelayakan(filterKelayakan === 'MS' ? 'ALL' : 'MS')}
+          className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
+            filterKelayakan === 'MS'
+              ? 'bg-emerald-800 text-white border-emerald-800'
+              : 'bg-white hover:bg-emerald-50/40 text-slate-900 border-slate-200'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span
+              className={`text-xs font-semibold ${
+                filterKelayakan === 'MS' ? 'text-emerald-200' : 'text-slate-500'
+              }`}
+            >
+              Memenuhi Syarat
+            </span>
+            <CheckCircle2
+              className={`w-4 h-4 ${
+                filterKelayakan === 'MS' ? 'text-emerald-300' : 'text-emerald-600'
+              }`}
+            />
+          </div>
+          <div className="text-2xl font-bold font-mono tabular-nums mt-1.5">
+            {countMS}{' '}
+            <span className="text-xs font-sans font-normal opacity-75">({msPercentage}%)</span>
+          </div>
+          <div
+            className={`w-full rounded-full h-1 mt-2 overflow-hidden ${
+              filterKelayakan === 'MS' ? 'bg-emerald-700' : 'bg-slate-100'
+            }`}
+          >
+            <div
+              className={`h-full rounded-full ${
+                filterKelayakan === 'MS' ? 'bg-emerald-300' : 'bg-emerald-600'
+              }`}
+              style={{ width: `${msPercentage}%` }}
+            />
+          </div>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setFilterKelayakan(filterKelayakan === 'TMS' ? 'ALL' : 'TMS')}
+          className={`p-4 rounded-xl border text-left transition-all cursor-pointer ${
+            filterKelayakan === 'TMS'
+              ? 'bg-rose-800 text-white border-rose-800'
+              : 'bg-white hover:bg-rose-50/40 text-slate-900 border-slate-200'
+          }`}
+        >
+          <div className="flex items-center justify-between">
+            <span
+              className={`text-xs font-semibold ${
+                filterKelayakan === 'TMS' ? 'text-rose-200' : 'text-slate-500'
+              }`}
+            >
+              Belum Memenuhi (TMS)
+            </span>
+            <AlertCircle
+              className={`w-4 h-4 ${
+                filterKelayakan === 'TMS' ? 'text-rose-300' : 'text-rose-600'
+              }`}
+            />
+          </div>
+          <div className="text-2xl font-bold font-mono tabular-nums mt-1.5">
+            {countTMS} <span className="text-xs font-sans font-normal opacity-75">ASN</span>
+          </div>
+        </button>
+
+        <div className="p-3.5 bg-white border border-slate-200 rounded-xl flex flex-col justify-between">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-500">Jenjang SLKS</span>
+            <Award className="w-4 h-4 text-amber-500" />
+          </div>
+          <div className="grid grid-cols-3 gap-1.5 mt-2">
+            {(
+              [
+                { key: 'X', label: '10 Thn', count: count10 },
+                { key: 'XX', label: '20 Thn', count: count20 },
+                { key: 'XXX', label: '30 Thn', count: count30 },
+              ] as const
+            ).map((item) => {
+              const active = filterTingkat === item.key;
+              return (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => setFilterTingkat(active ? 'ALL' : item.key)}
+                  className={`py-1.5 px-1 rounded-lg text-center transition-colors cursor-pointer ${
+                    active
+                      ? 'bg-teal-700 text-white'
+                      : 'bg-slate-50 hover:bg-slate-100 text-slate-800 border border-slate-200'
+                  }`}
+                >
+                  <div className="text-[10px] font-medium opacity-75">{item.label}</div>
+                  <div className="text-sm font-bold font-mono tabular-nums">{item.count}</div>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      </div>
+
+      {/* Table Card with Integrated Search & Filters */}
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
+        <div className="p-3.5 sm:p-4 border-b border-slate-200 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-md">
-            <Search className="absolute left-3.5 top-3 h-4 w-4 text-slate-400" />
+            <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
             <input
               type="text"
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              placeholder="Cari Nama Pegawai, NIP, Jabatan, atau Unit Kerja..."
-              className="w-full pl-10 pr-3.5 py-2.5 bg-slate-50/90 border border-slate-200 focus:bg-white focus:border-teal-700 focus:ring-2 focus:ring-teal-700/10 rounded-xl text-xs sm:text-sm text-slate-900 outline-none transition-all placeholder:text-slate-400"
+              placeholder="Cari nama, NIP, jabatan, atau unit kerja..."
+              className="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 focus:bg-white focus:border-teal-600 rounded-lg text-xs sm:text-sm text-slate-900 outline-none placeholder:text-slate-400"
             />
           </div>
 
-          {/* Filter Pills & Reset */}
           <div className="flex flex-wrap items-center gap-2">
-            {/* Filter Kelayakan Pills */}
-            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-xl text-xs">
+            <div className="flex items-center gap-1 bg-slate-100 p-1 rounded-lg text-xs">
               <button
                 type="button"
                 onClick={() => setFilterKelayakan('ALL')}
-                className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+                className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
                   filterKelayakan === 'ALL'
-                    ? 'bg-white text-slate-900 shadow-xs'
+                    ? 'bg-white text-slate-900 shadow-2xs'
                     : 'text-slate-600 hover:text-slate-900'
                 }`}
               >
@@ -367,9 +281,9 @@ export const TabelDaftarUsulan: React.FC<TabelDaftarUsulanProps> = ({
               <button
                 type="button"
                 onClick={() => setFilterKelayakan('MS')}
-                className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+                className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
                   filterKelayakan === 'MS'
-                    ? 'bg-emerald-700 text-white shadow-xs'
+                    ? 'bg-emerald-700 text-white'
                     : 'text-emerald-800 hover:bg-emerald-50'
                 }`}
               >
@@ -378,9 +292,9 @@ export const TabelDaftarUsulan: React.FC<TabelDaftarUsulanProps> = ({
               <button
                 type="button"
                 onClick={() => setFilterKelayakan('TMS')}
-                className={`px-3 py-1.5 rounded-lg font-bold transition-all cursor-pointer ${
+                className={`px-2.5 py-1 rounded-md font-semibold transition-colors cursor-pointer ${
                   filterKelayakan === 'TMS'
-                    ? 'bg-rose-700 text-white shadow-xs'
+                    ? 'bg-rose-700 text-white'
                     : 'text-rose-800 hover:bg-rose-50'
                 }`}
               >
@@ -388,16 +302,15 @@ export const TabelDaftarUsulan: React.FC<TabelDaftarUsulanProps> = ({
               </button>
             </div>
 
-            {/* Filter Tingkat Select */}
             <select
               value={filterTingkat}
-              onChange={(e) => setFilterTingkat(e.target.value as any)}
-              className="px-3 py-2 border border-slate-200 rounded-xl text-xs bg-white text-slate-800 outline-none font-semibold cursor-pointer shadow-2xs"
+              onChange={(e) => setFilterTingkat(e.target.value as TingkatSLKS | 'ALL')}
+              className="px-3 py-1.5 border border-slate-200 rounded-lg text-xs bg-white text-slate-800 outline-none font-semibold cursor-pointer"
             >
-              <option value="ALL">Semua Kategori (10, 20, 30 Th)</option>
-              <option value="X">SLKS X (10 Tahun)</option>
-              <option value="XX">SLKS XX (20 Tahun)</option>
-              <option value="XXX">SLKS XXX (30 Tahun)</option>
+              <option value="ALL">Semua Jenjang</option>
+              <option value="XXX">SLKS XXX (30 Thn)</option>
+              <option value="XX">SLKS XX (20 Thn)</option>
+              <option value="X">SLKS X (10 Thn)</option>
             </select>
 
             {(searchTerm || filterKelayakan !== 'ALL' || filterTingkat !== 'ALL') && (
@@ -408,8 +321,7 @@ export const TabelDaftarUsulan: React.FC<TabelDaftarUsulanProps> = ({
                   setFilterKelayakan('ALL');
                   setFilterTingkat('ALL');
                 }}
-                className="inline-flex items-center gap-1 px-3 py-2 text-xs font-semibold text-slate-600 hover:text-rose-700 hover:bg-rose-50 rounded-xl transition-colors cursor-pointer"
-                title="Bersihkan semua filter"
+                className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100 rounded-lg cursor-pointer"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Reset</span>
@@ -417,38 +329,33 @@ export const TabelDaftarUsulan: React.FC<TabelDaftarUsulanProps> = ({
             )}
           </div>
         </div>
-      </div>
 
-      {/* ============================================================== */}
-      {/* 2. TABEL DAFTAR USULAN PEGAWAI                                 */}
-      {/* ============================================================== */}
-      <div className="bg-white border border-slate-200 rounded-2xl overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="min-w-full divide-y divide-slate-200 text-xs sm:text-sm">
-            <thead className="bg-slate-50/90 font-bold text-slate-700 text-[11px] uppercase tracking-wider">
+            <thead className="bg-slate-50 font-semibold text-slate-600 text-[11px] uppercase tracking-wider">
               <tr>
-                <th scope="col" className="px-3.5 py-3 text-center w-12">
+                <th scope="col" className="px-3.5 py-2.5 text-center w-12">
                   No
                 </th>
-                <th scope="col" className="px-4 py-3 text-left">
-                  Pegawai (Nama & NIP)
+                <th scope="col" className="px-4 py-2.5 text-left">
+                  Pegawai
                 </th>
-                <th scope="col" className="px-4 py-3 text-left">
+                <th scope="col" className="px-4 py-2.5 text-left">
                   Pangkat
                 </th>
-                <th scope="col" className="px-4 py-3 text-left">
+                <th scope="col" className="px-4 py-2.5 text-left">
                   Jabatan & Unit Kerja
                 </th>
-                <th scope="col" className="px-3.5 py-3 text-center">
+                <th scope="col" className="px-3.5 py-2.5 text-left">
                   SLKS Usulan
                 </th>
-                <th scope="col" className="px-3.5 py-3 text-center">
+                <th scope="col" className="px-3.5 py-2.5 text-right">
                   Masa Kerja
                 </th>
-                <th scope="col" className="px-3.5 py-3 text-center">
+                <th scope="col" className="px-3.5 py-2.5 text-left">
                   Kelayakan
                 </th>
-                <th scope="col" className="px-4 py-3 text-center">
+                <th scope="col" className="px-4 py-2.5 text-center">
                   Aksi
                 </th>
               </tr>
@@ -456,74 +363,70 @@ export const TabelDaftarUsulan: React.FC<TabelDaftarUsulanProps> = ({
             <tbody className="divide-y divide-slate-100 bg-white">
               {filteredList.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-6 py-14 text-center text-slate-500">
-                    <AlertCircle className="w-8 h-8 text-slate-300 mx-auto mb-2" />
-                    <p className="font-bold text-slate-700 text-sm">Tidak ada data usulan yang cocok</p>
-                    <p className="text-xs text-slate-500 mt-1">
-                      Coba ubah kata kunci pencarian atau sesuaikan filter status kelayakan.
+                  <td colSpan={8} className="px-6 py-12 text-center text-slate-500">
+                    <p className="font-semibold text-slate-700 text-sm">
+                      Tidak ada data usulan yang sesuai
+                    </p>
+                    <p className="text-xs text-slate-400 mt-1">
+                      Tambahkan usulan baru atau ubah kata kunci pencarian.
                     </p>
                   </td>
                 </tr>
               ) : (
                 filteredList.map((item, idx) => (
-                  <tr key={item.id} className="hover:bg-teal-50/30 transition-colors">
-                    {/* No */}
-                    <td className="px-3.5 py-3 text-center text-slate-500 font-mono text-xs tabular-nums">
+                  <tr key={item.id} className="hover:bg-slate-50/80 transition-colors">
+                    <td className="px-3.5 py-2.5 text-center text-slate-400 font-mono text-xs tabular-nums">
                       {idx + 1}
                     </td>
 
-                    {/* Pegawai */}
-                    <td className="px-4 py-3">
-                      <div className="font-bold text-slate-900">{item.pegawai.nama}</div>
-                      <div className="text-xs text-slate-500 font-mono tracking-wider mt-0.5">
+                    <td className="px-4 py-2.5">
+                      <button
+                        type="button"
+                        onClick={() => setDetailModalUsulan(item)}
+                        className="font-bold text-slate-900 hover:text-teal-700 text-left cursor-pointer"
+                      >
+                        {item.pegawai.nama}
+                      </button>
+                      <div className="text-xs text-slate-500 font-mono tabular-nums mt-0.5">
                         {formatNIP(item.pegawai.nip)}
                       </div>
                     </td>
 
-                    {/* Pangkat (Hanya Pangkat Tanpa Dobel Golongan) */}
-                    <td className="px-4 py-3 text-xs">
-                      <div className="font-bold text-teal-900">
-                        {getPangkatName(item.pegawai.kdPangkat, item.pegawai.namaPangkat)}
-                      </div>
+                    <td className="px-4 py-2.5 text-xs font-semibold text-slate-800">
+                      {getPangkatName(item.pegawai.kdPangkat, item.pegawai.namaPangkat)}
                     </td>
 
-                    {/* Jabatan & Unit Kerja */}
-                    <td className="px-4 py-3 text-xs">
-                      <div className="font-semibold text-slate-800 line-clamp-1 max-w-xs" title={item.pegawai.jabatan}>
+                    <td className="px-4 py-2.5 text-xs max-w-xs">
+                      <div className="font-medium text-slate-800 truncate" title={item.pegawai.jabatan}>
                         {item.pegawai.jabatan}
                       </div>
-                      <div className="text-[11px] text-slate-500 mt-0.5">
-                        {item.pegawai.unitKerja || 'Instansi Induk'}
+                      <div className="text-[11px] text-slate-500 truncate mt-0.5">
+                        {item.pegawai.unitKerja || '-'}
                       </div>
                     </td>
 
-                    {/* Usulan SLKS (Ditukar ke depan) */}
-                    <td className="px-3.5 py-3 text-center">
+                    <td className="px-3.5 py-2.5">
                       <MedalBadge tingkat={item.slksUsul} size="sm" />
                     </td>
 
-                    {/* Masa Kerja (Ditukar setelah SLKS) */}
-                    <td className="px-3.5 py-3 text-center">
-                      <span className="font-mono font-bold text-slate-900 text-xs tabular-nums">
+                    <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
+                      <span className="font-mono font-semibold text-slate-800 text-xs tabular-nums">
                         {item.mkPnsTahun} Th {item.mkPnsBulan} Bl
                       </span>
                       {item.pegawai.noSkHukdis && (
-                        <div className="text-[10px] text-rose-600 font-semibold mt-0.5">
-                          Ada SK Hukdis
-                        </div>
+                        <div className="text-[10px] text-rose-600 font-medium">SK Hukdis</div>
                       )}
                     </td>
 
-                    {/* Kelayakan MS / TMS */}
-                    <td className="px-3.5 py-3 text-center">
+                    <td className="px-3.5 py-2.5">
                       {item.statusKelayakan === 'MS' ? (
-                        <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-emerald-100 text-emerald-800 border border-emerald-300">
+                        <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-700 whitespace-nowrap">
                           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
-                          MS
+                          Memenuhi
                         </span>
                       ) : (
                         <span
-                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-100 text-rose-800 border border-rose-300 cursor-help"
+                          className="inline-flex items-center gap-1.5 text-xs font-semibold text-rose-700 cursor-help whitespace-nowrap"
                           title={item.keteranganTms}
                         >
                           <AlertCircle className="w-3.5 h-3.5 text-rose-600 shrink-0" />
@@ -532,32 +435,47 @@ export const TabelDaftarUsulan: React.FC<TabelDaftarUsulanProps> = ({
                       )}
                     </td>
 
-                    {/* Aksi (Hanya Hapus dan Edit Saja Sesuai Permintaan) */}
-                    <td className="px-4 py-3 text-center whitespace-nowrap">
-                      <div className="inline-flex items-center gap-1.5 justify-center">
-                        <button
-                          type="button"
-                          onClick={() => onEditUsulan(item)}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg border border-blue-200 transition-colors cursor-pointer"
-                          title="Edit / Koreksi Usulan"
-                        >
-                          <Edit className="w-3.5 h-3.5" />
-                          <span>Edit</span>
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (confirm(`Yakin ingin menghapus usulan untuk ${item.pegawai.nama}?`)) {
+                    <td className="px-4 py-2.5 text-center whitespace-nowrap">
+                      {confirmDeleteId === item.id ? (
+                        <div className="inline-flex items-center gap-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
                               onDeleteUsulan(item.id);
-                            }
-                          }}
-                          className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg border border-rose-200 transition-colors cursor-pointer"
-                          title="Hapus Usulan"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                          <span>Hapus</span>
-                        </button>
-                      </div>
+                              setConfirmDeleteId(null);
+                            }}
+                            className="px-2.5 py-1 text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 rounded-md cursor-pointer"
+                          >
+                            Ya, Hapus
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(null)}
+                            className="px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-slate-100 rounded-md cursor-pointer"
+                          >
+                            Batal
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onEditUsulan(item)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-teal-800 hover:bg-teal-50 rounded-md transition-colors cursor-pointer"
+                          >
+                            <Edit className="w-3.5 h-3.5" />
+                            <span>Edit</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setConfirmDeleteId(item.id)}
+                            className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 rounded-md transition-colors cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                            <span>Hapus</span>
+                          </button>
+                        </div>
+                      )}
                     </td>
                   </tr>
                 ))
@@ -567,114 +485,73 @@ export const TabelDaftarUsulan: React.FC<TabelDaftarUsulanProps> = ({
         </div>
       </div>
 
-      {/* ============================================================== */}
-      {/* 3. MODAL DETAIL USULAN PEGAWAI                                 */}
-      {/* ============================================================== */}
+      {/* Modal Detail Pegawai */}
       {detailModalUsulan && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/50 backdrop-blur-xs">
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-6 space-y-5 shadow-2xl border border-slate-200 max-h-[90vh] overflow-y-auto">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/40 backdrop-blur-xs">
+          <div className="bg-white rounded-xl max-w-xl w-full p-5 space-y-4 shadow-xl border border-slate-200 max-h-[90vh] overflow-y-auto">
             <div className="flex items-start justify-between border-b border-slate-100 pb-3">
               <div>
-                <span className="text-[10px] font-bold uppercase tracking-wider text-teal-800">
-                  Rincian Profil Usulan Tanda Kehormatan
-                </span>
-                <h2 className="text-xl font-extrabold text-slate-900 mt-0.5">
-                  {detailModalUsulan.pegawai.nama}
-                </h2>
-                <p className="text-xs font-mono text-slate-500">
-                  NIP: {detailModalUsulan.pegawai.nip}
+                <h2 className="text-lg font-bold text-slate-900">{detailModalUsulan.pegawai.nama}</h2>
+                <p className="text-xs font-mono text-slate-500 mt-0.5 tabular-nums">
+                  NIP: {formatNIP(detailModalUsulan.pegawai.nip)}
                 </p>
               </div>
               <button
                 type="button"
                 onClick={() => setDetailModalUsulan(null)}
-                className="text-slate-400 hover:text-slate-700 text-lg font-bold p-1 cursor-pointer"
+                className="text-slate-400 hover:text-slate-700 text-sm font-bold p-1 cursor-pointer"
               >
                 ✕
               </button>
             </div>
 
-            <div className="grid grid-cols-2 gap-4 text-xs">
-              <div className="p-3 bg-slate-50 rounded-xl space-y-1">
-                <span className="text-slate-500 font-medium">Pangkat:</span>
-                <p className="font-bold text-teal-900">
-                  {getPangkatName(detailModalUsulan.pegawai.kdPangkat, detailModalUsulan.pegawai.namaPangkat)}
-                </p>
-                <p className="text-[10px] text-slate-400 font-mono">
-                  Golongan Ruang: {detailModalUsulan.pegawai.kdPangkat}
-                </p>
-              </div>
-              <div className="p-3 bg-slate-50 rounded-xl space-y-1">
-                <span className="text-slate-500 font-medium">Jabatan & Unit Kerja:</span>
+            <div className="grid grid-cols-2 gap-3 text-xs">
+              <div className="p-3 bg-slate-50 rounded-lg space-y-0.5">
+                <span className="text-slate-500">Pangkat</span>
                 <p className="font-bold text-slate-900">
-                  {detailModalUsulan.pegawai.jabatan}
+                  {getPangkatName(
+                    detailModalUsulan.pegawai.kdPangkat,
+                    detailModalUsulan.pegawai.namaPangkat
+                  )}
                 </p>
-                <p className="text-slate-600">{detailModalUsulan.pegawai.unitKerja}</p>
               </div>
-              <div className="p-3 bg-slate-50 rounded-xl space-y-1">
-                <span className="text-slate-500 font-medium">Masa Kerja Riil:</span>
-                <p className="font-bold text-slate-900 font-mono">
+              <div className="p-3 bg-slate-50 rounded-lg space-y-0.5">
+                <span className="text-slate-500">Masa Kerja</span>
+                <p className="font-bold text-slate-900 font-mono tabular-nums">
                   {detailModalUsulan.mkPnsTahun} Tahun {detailModalUsulan.mkPnsBulan} Bulan
                 </p>
               </div>
-              <div className="p-3 bg-slate-50 rounded-xl space-y-1">
-                <span className="text-slate-500 font-medium">Tanda Kehormatan Diusul:</span>
-                <div className="pt-1">
-                  <MedalBadge tingkat={detailModalUsulan.slksUsul} size="md" />
-                </div>
+              <div className="col-span-2 p-3 bg-slate-50 rounded-lg space-y-0.5">
+                <span className="text-slate-500">Jabatan & Unit Kerja</span>
+                <p className="font-bold text-slate-900">{detailModalUsulan.pegawai.jabatan}</p>
+                <p className="text-slate-600">{detailModalUsulan.pegawai.unitKerja}</p>
               </div>
             </div>
 
-            {/* Evaluasi Kelayakan */}
-            <div className={`p-4 rounded-xl border text-xs space-y-1 ${
-              detailModalUsulan.statusKelayakan === 'MS'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-950'
-                : 'bg-rose-50 border-rose-200 text-rose-950'
-            }`}>
-              <span className="font-bold block flex items-center gap-1.5">
-                {detailModalUsulan.statusKelayakan === 'MS' ? (
-                  <>
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-                    Status: MEMENUHI SYARAT (MS)
-                  </>
-                ) : (
-                  <>
-                    <AlertCircle className="w-4 h-4 text-rose-600" />
-                    Status: TIDAK MEMENUHI SYARAT (TMS)
-                  </>
-                )}
-              </span>
-              <p className="leading-relaxed">
+            <div
+              className={`p-3 rounded-lg border text-xs flex items-start gap-2 ${
+                detailModalUsulan.statusKelayakan === 'MS'
+                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                  : 'bg-rose-50 border-rose-200 text-rose-900'
+              }`}
+            >
+              {detailModalUsulan.statusKelayakan === 'MS' ? (
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+              ) : (
+                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+              )}
+              <span>
                 {detailModalUsulan.statusKelayakan === 'MS'
-                  ? 'Masa kerja mencukupi sesuai PP No. 35/2010 dan tidak ada catatan hukuman disiplin sedang/berat.'
-                  : `Catatan Kendala: ${detailModalUsulan.keteranganTms || 'Masa kerja belum mencapai target atau ada catatan hukuman disiplin.'}`}
-              </p>
+                  ? 'Memenuhi syarat pengusulan sesuai masa kerja dan catatan integritas.'
+                  : detailModalUsulan.keteranganTms || 'Belum memenuhi syarat.'}
+              </span>
             </div>
 
-            {/* Riwayat Keppres Lama / Terbit */}
-            <div className="p-3 bg-slate-50 border border-slate-200 rounded-xl text-xs space-y-1">
-              <span className="font-bold text-slate-800 block">Riwayat Keputusan Presiden (Keppres):</span>
-              <div className="grid grid-cols-2 gap-2 text-slate-600 pt-1">
-                <div>
-                  <span className="text-[11px] text-slate-400 block">SLKS Lama:</span>
-                  <span className="font-semibold text-slate-800">
-                    {detailModalUsulan.slksLamaTingkat ? `SLKS ${detailModalUsulan.slksLamaTingkat}` : '-'}
-                  </span>
-                </div>
-                <div>
-                  <span className="text-[11px] text-slate-400 block">Nomor & Tanggal Keppres Lama:</span>
-                  <span className="font-semibold text-slate-800">
-                    {detailModalUsulan.slksLamaNoKeppres || '-'} ({detailModalUsulan.slksLamaTglKeppres || '-'})
-                  </span>
-                </div>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-slate-100">
+            <div className="flex justify-end pt-1">
               <button
                 type="button"
                 onClick={() => setDetailModalUsulan(null)}
-                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold rounded-xl text-xs transition-colors cursor-pointer"
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold rounded-lg text-xs cursor-pointer"
               >
                 Tutup
               </button>

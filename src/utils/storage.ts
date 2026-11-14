@@ -5,26 +5,10 @@ import { DEFAULT_PENGATURAN_INSTANSI } from '../data/wilayahIndonesia';
 const STORAGE_KEYS = {
   PEGAWAI: 'si_slks_pegawai_v1',
   USULAN: 'si_slks_usulan_v1',
-  PENGATURAN: 'si_slks_pengaturan_instansi_v1',
 };
 
 export function getPengaturanInstansi(): PengaturanInstansi {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEYS.PENGATURAN);
-    if (!raw) {
-      localStorage.setItem(STORAGE_KEYS.PENGATURAN, JSON.stringify(DEFAULT_PENGATURAN_INSTANSI));
-      return DEFAULT_PENGATURAN_INSTANSI;
-    }
-    return JSON.parse(raw);
-  } catch (err) {
-    console.error('Error loading pengaturan:', err);
-    return DEFAULT_PENGATURAN_INSTANSI;
-  }
-}
-
-export function savePengaturanInstansi(config: PengaturanInstansi): PengaturanInstansi {
-  localStorage.setItem(STORAGE_KEYS.PENGATURAN, JSON.stringify(config));
-  return config;
+  return DEFAULT_PENGATURAN_INSTANSI;
 }
 
 export function getPegawaiList(): Pegawai[] {
@@ -61,40 +45,6 @@ export function replacePegawaiList(incoming: Pegawai[]): { total: number } {
   return { total: validList.length };
 }
 
-export function importBatchPegawai(
-  incoming: Pegawai[],
-  overwriteExisting: boolean = true
-): { total: number; added: number; updated: number } {
-  const current = getPegawaiList();
-  let added = 0;
-  let updated = 0;
-
-  const currentMap = new Map<string, Pegawai>();
-  current.forEach((p) => currentMap.set(p.nip, p));
-
-  incoming.forEach((item) => {
-    if (!item.nip || item.nip.length < 18) return;
-    if (currentMap.has(item.nip)) {
-      if (overwriteExisting) {
-        currentMap.set(item.nip, { ...currentMap.get(item.nip)!, ...item });
-        updated++;
-      }
-    } else {
-      currentMap.set(item.nip, item);
-      added++;
-    }
-  });
-
-  const newList = Array.from(currentMap.values());
-  localStorage.setItem(STORAGE_KEYS.PEGAWAI, JSON.stringify(newList));
-
-  return {
-    total: newList.length,
-    added,
-    updated,
-  };
-}
-
 export function deletePegawai(nip: string): Pegawai[] {
   const current = getPegawaiList();
   const updated = current.filter((p) => p.nip !== nip);
@@ -126,29 +76,25 @@ export function getSlksRank(tingkat?: string): number {
 }
 
 /**
- * Urutan data yang telah diinput sesuai permintaan pengguna:
+ * Urutan data usulan:
  * 1. Usulan SLKS paling atas: 30 > 20 > 10 (XXX > XX > X)
  * 2. Pangkat tertinggi > terendah (IV/e s.d I/a)
- * 3. Umur dilihat dari NIP (tertua > termuda, tanggal lahir YYYYMMDD paling awal lebih dulu)
+ * 3. Umur dilihat dari NIP (tertua > termuda)
  */
 export function sortUsulanList(list: UsulanSLKS[]): UsulanSLKS[] {
   return [...list].sort((a, b) => {
-    // 1. Usulan SLKS: 30 > 20 > 10
     const slksDiff = getSlksRank(b.slksUsul) - getSlksRank(a.slksUsul);
     if (slksDiff !== 0) return slksDiff;
 
-    // 2. Pangkat tertinggi > terendah
     const rankA = getPangkatRank(a.pegawai.kdPangkat);
     const rankB = getPangkatRank(b.pegawai.kdPangkat);
     if (rankB !== rankA) return rankB - rankA;
 
-    // 3. Umur dari 8 digit awal NIP (YYYYMMDD): tanggal lahir lebih awal = umur lebih tua
     const birthA = a.pegawai.nip ? a.pegawai.nip.replace(/\D/g, '').slice(0, 8) : '99999999';
     const birthB = b.pegawai.nip ? b.pegawai.nip.replace(/\D/g, '').slice(0, 8) : '99999999';
     const birthDiff = birthA.localeCompare(birthB);
     if (birthDiff !== 0) return birthDiff;
 
-    // 4. Nama Pegawai (A-Z)
     return (a.pegawai.nama || '').localeCompare(b.pegawai.nama || '');
   });
 }
@@ -181,10 +127,7 @@ export function saveUsulan(usulan: UsulanSLKS): UsulanSLKS[] {
   }
   const sorted = sortUsulanList(updated);
   localStorage.setItem(STORAGE_KEYS.USULAN, JSON.stringify(sorted));
-
-  // Also ensure pegawai is saved
   savePegawai(usulan.pegawai);
-
   return sorted;
 }
 
@@ -200,40 +143,4 @@ export function replaceUsulanList(incoming: UsulanSLKS[]): UsulanSLKS[] {
   const sorted = sortUsulanList(incoming);
   localStorage.setItem(STORAGE_KEYS.USULAN, JSON.stringify(sorted));
   return sorted;
-}
-
-export function updateUsulanStatus(
-  id: string,
-  status: UsulanSLKS['statusUsulan'],
-  catatan?: string,
-  noKeppres?: string,
-  tglKeppres?: string
-): UsulanSLKS[] {
-  const current = getUsulanList();
-  const updated = current.map((u) => {
-    if (u.id === id) {
-      return {
-        ...u,
-        statusUsulan: status,
-        catatanVerifikator: catatan !== undefined ? catatan : u.catatanVerifikator,
-        noKeppres: noKeppres || u.noKeppres,
-        tglKeppres: tglKeppres || u.tglKeppres,
-      };
-    }
-    return u;
-  });
-  const sorted = sortUsulanList(updated);
-  localStorage.setItem(STORAGE_KEYS.USULAN, JSON.stringify(sorted));
-  return sorted;
-}
-
-export function resetToSampleData(): { pegawai: Pegawai[]; usulan: UsulanSLKS[]; pengaturan: PengaturanInstansi } {
-  localStorage.setItem(STORAGE_KEYS.PEGAWAI, JSON.stringify(SAMPLE_PEGAWAI));
-  localStorage.setItem(STORAGE_KEYS.USULAN, JSON.stringify(INITIAL_USULAN));
-  localStorage.setItem(STORAGE_KEYS.PENGATURAN, JSON.stringify(DEFAULT_PENGATURAN_INSTANSI));
-  return {
-    pegawai: SAMPLE_PEGAWAI,
-    usulan: INITIAL_USULAN,
-    pengaturan: DEFAULT_PENGATURAN_INSTANSI,
-  };
 }
