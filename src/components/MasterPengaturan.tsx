@@ -201,8 +201,8 @@ export const MasterPengaturan: React.FC<MasterPengaturanProps> = ({
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5">
       {toastNotif && (
         <div
-          className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-lg flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-white ${
-            toastNotif.type === 'success' ? 'bg-slate-900' : 'bg-rose-700'
+          className={`fixed top-16 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-xl shadow-xl flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-white ${
+            toastNotif.type === 'success' ? 'bg-emerald-800' : 'bg-rose-700'
           }`}
         >
           {toastNotif.type === 'success' ? (

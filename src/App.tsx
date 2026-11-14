@@ -79,6 +79,7 @@ export default function App() {
 
   const handleDeletePegawai = (nip: string) => {
     const updated = deletePegawai(nip);
+    setPegawaiList(getPegawaiList());
     setPegawaiList(updated);
     if (isGoogleSheetConfigured()) {
       syncPegawaiListToGoogleSheet(updated);
@@ -86,6 +87,14 @@ export default function App() {
   };
 
   const handleSelectPegawaiForProposal = (nip: string) => {
+    const existingUsulan = usulanList.find((u) => u.pegawai.nip === nip);
+    if (existingUsulan) {
+      setSelectedUsulanForEdit(existingUsulan);
+      setActiveTab('input');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+
     const p = pegawaiList.find((item) => item.nip === nip);
     if (p) {
       setSelectedUsulanForEdit({
@@ -146,8 +155,10 @@ export default function App() {
         {activeTab === 'input' && (
           <FormUsulanSLKS
             pegawaiList={pegawaiList}
+            usulanList={usulanList}
             onSaveUsulan={handleSaveUsulan}
             selectedUsulanForEdit={selectedUsulanForEdit}
+            onEditExisting={handleEditUsulan}
             onClearEdit={() => setSelectedUsulanForEdit(null)}
             pengaturan={pengaturan}
           />

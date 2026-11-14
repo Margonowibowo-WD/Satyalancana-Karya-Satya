@@ -20,16 +20,20 @@ import {
 
 interface FormUsulanSLKSProps {
   pegawaiList: Pegawai[];
+  usulanList: UsulanSLKS[];
   onSaveUsulan: (usulan: UsulanSLKS) => void;
   selectedUsulanForEdit?: UsulanSLKS | null;
+  onEditExisting?: (usulan: UsulanSLKS) => void;
   onClearEdit?: () => void;
   pengaturan: PengaturanInstansi;
 }
 
 export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
   pegawaiList,
+  usulanList,
   onSaveUsulan,
   selectedUsulanForEdit,
+  onEditExisting,
   onClearEdit,
   pengaturan,
 }) => {
@@ -71,13 +75,22 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
   const [statusKelayakan, setStatusKelayakan] = useState<StatusKelayakan>('MS');
   const [keteranganTms, setKeteranganTms] = useState('');
 
-  // Toast
-  const [toast, setToast] = useState<{ type: 'success' | 'error'; message: string } | null>(null);
+  // Toast di atas layar
+  const [toast, setToast] = useState<{ type: 'success' | 'error' | 'warning'; message: string } | null>(null);
 
-  const showToast = (type: 'success' | 'error', message: string) => {
+  const showToast = (type: 'success' | 'error' | 'warning', message: string) => {
     setToast({ type, message });
-    setTimeout(() => setToast(null), 4000);
+    setTimeout(() => setToast(null), 4500);
   };
+
+  // Cek apakah NIP yang sedang diinput sudah ada di Daftar Usulan (kecuali sedang mengedit data tersebut)
+  const cleanCurrentNip = nip.replace(/\D/g, '');
+  const duplicateUsulan =
+    cleanCurrentNip.length === 18
+      ? usulanList.find(
+          (u) => u.pegawai.nip === cleanCurrentNip && u.id !== selectedUsulanForEdit?.id
+        )
+      : undefined;
 
   // Mode edit usulan
   useEffect(() => {
@@ -126,6 +139,20 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
     setKeteranganTms(hasil.status === 'TMS' ? hasil.alasan : '');
   }, [slksUsul, tmtCpns, mkPns.tahun, mkPns.bulan, noSkHukdis, noSkCltn, slksLamaTingkat]);
 
+  const notifyIfAlreadyProposed = (targetNip: string) => {
+    const clean = targetNip.replace(/\D/g, '');
+    if (clean.length < 18) return;
+    const existing = usulanList.find(
+      (u) => u.pegawai.nip === clean && u.id !== selectedUsulanForEdit?.id
+    );
+    if (existing) {
+      showToast(
+        'warning',
+        `Pegawai a.n. ${existing.pegawai.nama} (NIP ${existing.pegawai.nip}) sudah pernah diusulkan pada SLKS ${existing.slksUsul}.`
+      );
+    }
+  };
+
   const handleNipChange = (val: string) => {
     setNip(val);
     setSearchNip(val);
@@ -136,9 +163,11 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
       if (parsed.tanggalLahir) setTanggalLahir(parsed.tanggalLahir);
       if (parsed.jenisKelamin) setJenisKelamin(parsed.jenisKelamin);
 
-      const existing = pegawaiList.find((p) => p.nip === parsed.rawNip);
-      if (existing) {
-        fillPegawaiData(existing);
+      const existingPegawai = pegawaiList.find((p) => p.nip === parsed.rawNip);
+      if (existingPegawai) {
+        fillPegawaiData(existingPegawai);
+      } else {
+        notifyIfAlreadyProposed(parsed.rawNip);
       }
     }
   };
@@ -188,6 +217,7 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
       setSlksUsul('X');
     }
     setShowDropdown(false);
+    notifyIfAlreadyProposed(p.nip);
   };
 
   const handleReset = () => {
@@ -222,6 +252,18 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
     }
     if (!nama.trim()) {
       showToast('error', 'Nama Pegawai wajib diisi.');
+      return;
+    }
+
+    // Cegah duplikasi berdasarkan NIP
+    const existingByNip = usulanList.find(
+      (u) => u.pegawai.nip === cleanNip && u.id !== selectedUsulanForEdit?.id
+    );
+    if (existingByNip) {
+      showToast(
+        'error',
+        `Tidak dapat menyimpan: NIP ${cleanNip} a.n. ${existingByNip.pegawai.nama} sudah ada di Daftar Usulan.`
+      );
       return;
     }
 
@@ -267,8 +309,12 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
       riwayatSlks: riwayatList,
     };
 
+    const isEditingReal = Boolean(
+      selectedUsulanForEdit && usulanList.some((u) => u.id === selectedUsulanForEdit.id)
+    );
+
     const usulanObj: UsulanSLKS = {
-      id: selectedUsulanForEdit ? selectedUsulanForEdit.id : `USL-${Date.now()}`,
+      id: isEditingReal && selectedUsulanForEdit ? selectedUsulanForEdit.id : `USL-${Date.now()}`,
       idPegawai: pegawaiObj.nip,
       pegawai: pegawaiObj,
       mkPnsTahun: mkPns.tahun,
@@ -288,6 +334,7 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
     };
 
     onSaveUsulan(usulanObj);
+    handleReset();
 
     if (isGoogleSheetConfigured()) {
       sendUsulanToGoogleAppsScript(usulanObj, pengaturan).then((res) => {
@@ -306,19 +353,31 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
 
   return (
     <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4 flex-1 flex flex-col gap-3">
-      {/* Toast Feedback */}
+      {/* Notifikasi di ATAS Layar */}
       {toast && (
         <div
-          className={`fixed bottom-5 right-5 z-50 px-4 py-3 rounded-xl shadow-lg flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-white ${
-            toast.type === 'success' ? 'bg-slate-900' : 'bg-rose-700'
+          className={`fixed top-16 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-xl shadow-xl flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-white max-w-xl w-[calc(100%-2rem)] sm:w-auto ${
+            toast.type === 'success'
+              ? 'bg-emerald-800'
+              : toast.type === 'warning'
+              ? 'bg-amber-700'
+              : 'bg-rose-700'
           }`}
         >
           {toast.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-emerald-200 shrink-0" />
           ) : (
-            <AlertTriangle className="w-4 h-4 text-rose-200 shrink-0" />
+            <AlertTriangle className="w-4 h-4 text-amber-200 shrink-0" />
           )}
-          <span>{toast.message}</span>
+          <span className="flex-1">{toast.message}</span>
+          <button
+            type="button"
+            onClick={() => setToast(null)}
+            className="text-white/70 hover:text-white cursor-pointer"
+            aria-label="Tutup notifikasi"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
       )}
 
@@ -326,7 +385,7 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-2 pb-1 border-b border-slate-200/80 shrink-0">
         <div>
           <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">
-            {selectedUsulanForEdit
+            {selectedUsulanForEdit && usulanList.some((u) => u.id === selectedUsulanForEdit.id)
               ? 'Edit Usulan Satyalancana Karya Satya'
               : 'Pengusulan Satyalancana Karya Satya'}
           </h1>
@@ -350,11 +409,32 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
         </div>
       </div>
 
+      {/* Peringatan jika NIP sudah pernah diusulkan */}
+      {duplicateUsulan && (
+        <div className="bg-amber-50 border border-amber-300 rounded-xl px-4 py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs text-amber-950 shrink-0">
+          <div className="flex items-center gap-2 font-semibold">
+            <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
+            <span>
+              Pegawai a.n. <strong>{duplicateUsulan.pegawai.nama}</strong> (NIP {duplicateUsulan.pegawai.nip}) sudah pernah diusulkan untuk <strong>SLKS {duplicateUsulan.slksUsul}</strong>. Data ganda tidak dapat disimpan.
+            </span>
+          </div>
+          {onEditExisting && (
+            <button
+              type="button"
+              onClick={() => onEditExisting(duplicateUsulan)}
+              className="px-3 py-1 bg-amber-700 hover:bg-amber-800 text-white rounded-lg font-bold text-xs cursor-pointer shrink-0 self-start sm:self-auto"
+            >
+              Edit Usulan Yang Ada
+            </button>
+          )}
+        </div>
+      )}
+
       {/* Main 2-Column Full-Height Desktop Grid */}
       <form onSubmit={handleSimpan} className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
         {/* KOLOM KIRI (7 col): PENCARIAN NIP & NAMA YANG MENONJOL + BIODATA */}
         <div className="lg:col-span-7 flex flex-col gap-3">
-          {/* Fitur Cari NIP & Nama (Dibuat Berbeda, Lebih Besar & Jelas) */}
+          {/* Fitur Cari NIP & Nama */}
           <div className="relative bg-teal-900 text-white rounded-xl p-3 sm:p-3.5 shadow-sm shrink-0">
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
@@ -408,30 +488,37 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
                     Pegawai tidak ditemukan di Master Data. Anda tetap dapat mengetik 18 digit NIP langsung di bawah.
                   </div>
                 ) : (
-                  filteredPegawai.map((p) => (
-                    <button
-                      key={p.nip}
-                      type="button"
-                      onClick={() => fillPegawaiData(p)}
-                      className="w-full px-4 py-2.5 text-left hover:bg-teal-50 transition-colors flex items-center justify-between gap-3 cursor-pointer"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-sm font-bold text-slate-900 truncate">{p.nama}</div>
-                        <div className="text-xs text-slate-500 font-mono truncate mt-0.5">
-                          {p.nip} · {p.kdPangkat} · {p.jabatan}
+                  filteredPegawai.map((p) => {
+                    const sudahDiusulkan = usulanList.some((u) => u.pegawai.nip === p.nip);
+                    return (
+                      <button
+                        key={p.nip}
+                        type="button"
+                        onClick={() => fillPegawaiData(p)}
+                        className="w-full px-4 py-2.5 text-left hover:bg-teal-50 transition-colors flex items-center justify-between gap-3 cursor-pointer"
+                      >
+                        <div className="min-w-0">
+                          <div className="text-sm font-bold text-slate-900 truncate">{p.nama}</div>
+                          <div className="text-xs text-slate-500 font-mono truncate mt-0.5">
+                            {p.nip} · {p.kdPangkat} · {p.jabatan}
+                          </div>
                         </div>
-                      </div>
-                      <span className="text-xs font-bold text-teal-800 shrink-0">
-                        Pilih
-                      </span>
-                    </button>
-                  ))
+                        <span
+                          className={`text-xs font-bold shrink-0 ${
+                            sudahDiusulkan ? 'text-amber-700' : 'text-teal-800'
+                          }`}
+                        >
+                          {sudahDiusulkan ? 'Sudah Diusulkan' : 'Pilih'}
+                        </span>
+                      </button>
+                    );
+                  })
                 )}
               </div>
             )}
           </div>
 
-          {/* Card Biodata Pegawai (flex-1 agar mengisi tinggi layar penuh) */}
+          {/* Card Biodata Pegawai */}
           <div className="flex-1 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-3">
             <div className="space-y-3">
               <div className="flex items-center justify-between border-b border-slate-100 pb-2">

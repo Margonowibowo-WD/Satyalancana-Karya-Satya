@@ -15,6 +15,30 @@ export interface BKNRowData {
   kdWil: string;
 }
 
+export function formatJabatanLengkapBKN(
+  jabatan?: string,
+  unitKerja?: string,
+  kabKota?: string,
+  provinsi?: string
+): string {
+  const rawJabatan = (jabatan || '').trim();
+  const rawUnit = (unitKerja || '').trim();
+  const rawKab = (kabKota || '').trim();
+  const rawProv = (provinsi || '').trim();
+
+  const provFormatted = rawProv
+    ? /^prov\.?/i.test(rawProv)
+      ? rawProv
+      : `Prov. ${rawProv}`
+    : '';
+
+  const parts = [rawJabatan, rawUnit, rawKab, provFormatted].filter(
+    (part) => part && part !== '-'
+  );
+
+  return parts.join(' ');
+}
+
 export function prepareBKNRows(
   usulanList: UsulanSLKS[],
   pengaturan?: PengaturanInstansi
@@ -22,17 +46,28 @@ export function prepareBKNRows(
   const sorted = sortUsulanList(usulanList);
   return sorted.map((item, idx) => {
     const namaPangkat = getPangkatName(item.pegawai.kdPangkat, item.pegawai.namaPangkat);
+    const kabKota = pengaturan?.kabKota || item.pegawai.kabKota;
+    const provinsi = pengaturan?.provinsi || item.pegawai.provinsi;
+    const kdWil = pengaturan?.kdWil || item.pegawai.kdWil || '-';
+
+    const jabatanLengkap = formatJabatanLengkapBKN(
+      item.pegawai.jabatan,
+      item.pegawai.unitKerja,
+      kabKota,
+      provinsi
+    );
+
     return {
       no: idx + 1,
       nip: item.pegawai.nip,
       nama: item.pegawai.nama,
       pangkat: namaPangkat,
-      jabatan: item.pegawai.jabatan,
+      jabatan: jabatanLengkap,
       slksLama: item.slksLamaTingkat || item.pegawai.riwayatSlks?.[0]?.tingkat || '-',
       noKeppres: item.slksLamaNoKeppres || item.pegawai.riwayatSlks?.[0]?.noKeppres || '-',
       tglKeppres: item.slksLamaTglKeppres || item.pegawai.riwayatSlks?.[0]?.tglKeppres || '-',
       slksUsul: item.slksUsul,
-      kdWil: item.pegawai.kdWil || pengaturan?.kdWil || '-',
+      kdWil,
     };
   });
 }
