@@ -16,15 +16,15 @@
 export const GOOGLE_SHEET_CONFIG = {
   // Tempel URL Web App Google Apps Script Anda di dalam tanda kutip di bawah ini:
   // Contoh: 'https://script.google.com/macros/s/AKfycbxxxxxxxxxxxxxxxxx/exec'
-  APPS_SCRIPT_URL: '',
+  APPS_SCRIPT_URL: 'https://script.google.com/macros/s/AKfycbxA-vQJqWXJhR2ey3bMCUgs6EXH31jU6vt5Q7LSWsmgxicqOvlJK0Q4NKE9oV8NaxR8Hw/exec',
 
   // Pengaturan bawaan jika Google Sheet belum diisi / sedang offline:
   DEFAULT_WILAYAH: {
-    namaInstansi: 'Pemerintah Kabupaten / Kota',
-    kabKota: 'Kabupaten / Kota',
-    provinsi: 'Provinsi',
-    kdWil: '00.00',
-    bulanPengusulan: 8,
-    tahunPengusulan: 2026,
+    namaInstansi: 'Pemerintah Kabupaten Mukomuko',
+    kabKota: 'Kab. Mukomuko',
+    provinsi: 'Prov. Bengkulu',
+    kdWil: '11704',
+    bulanPengusulan: 11,
+    tahunPengusulan: 2027,
   },
 };
