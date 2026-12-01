@@ -1,6 +1,7 @@
 import { UsulanSLKS, PengaturanInstansi } from '../types/slks';
 import { getPangkatName } from '../data/pangkatData';
 import { sortUsulanList } from './storage';
+import { formatJabatanAtauUnitKerja, formatNamaDanGelar } from './textFormatter';
 
 export interface BKNRowData {
   no: number;
@@ -21,8 +22,8 @@ export function formatJabatanLengkapBKN(
   kabKota?: string,
   provinsi?: string
 ): string {
-  const rawJabatan = (jabatan || '').trim();
-  const rawUnit = (unitKerja || '').trim();
+  const rawJabatan = formatJabatanAtauUnitKerja((jabatan || '').trim());
+  const rawUnit = formatJabatanAtauUnitKerja((unitKerja || '').trim());
   const rawKab = (kabKota || '').trim();
   const rawProv = (provinsi || '').trim();
 
@@ -36,7 +37,7 @@ export function formatJabatanLengkapBKN(
     (part) => part && part !== '-'
   );
 
-  return parts.join(' ');
+  return parts.join(' ').replace(/\s+/g, ' ').trim();
 }
 
 export function prepareBKNRows(
@@ -60,7 +61,7 @@ export function prepareBKNRows(
     return {
       no: idx + 1,
       nip: item.pegawai.nip,
-      nama: item.pegawai.nama,
+      nama: formatNamaDanGelar(item.pegawai.nama),
       pangkat: namaPangkat,
       jabatan: jabatanLengkap,
       slksLama: item.slksLamaTingkat || item.pegawai.riwayatSlks?.[0]?.tingkat || '-',

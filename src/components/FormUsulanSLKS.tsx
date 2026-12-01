@@ -2,7 +2,9 @@ import React, { useState, useEffect } from 'react';
 import { Pegawai, UsulanSLKS, TingkatSLKS, StatusKelayakan, PengaturanInstansi } from '../types/slks';
 import { DAFTAR_PANGKAT_GOLONGAN, DAFTAR_BULAN } from '../data/pangkatData';
 import { parseNIP, hitungMasaKerja, evaluasiKelayakanSLKS } from '../utils/nipParser';
+import { formatNamaDanGelar, formatJabatanAtauUnitKerja } from '../utils/textFormatter';
 import { sendUsulanToGoogleAppsScript, isGoogleSheetConfigured } from '../utils/googleSheetsSync';
+import { getKeppresHistory, saveKeppresToHistory, KeppresHistoryItem } from '../utils/keppresHistory';
 import { MedalBadge } from './MedalBadge';
 import {
   Search,
@@ -16,6 +18,9 @@ import {
   Lock,
   X,
   UserSearch,
+  Loader2,
+  Award,
+  History,
 } from 'lucide-react';
 
 interface FormUsulanSLKSProps {
@@ -62,12 +67,22 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
   const [noSkCltn, setNoSkCltn] = useState('');
   const [tmtCltn, setTmtCltn] = useState('');
 
-  // SLKS Lama & Usulan
+  // SLKS Lama & Usulan (otomatis mengikuti SLKS Sebelumnya)
   const [slksLamaTingkat, setSlksLamaTingkat] = useState<TingkatSLKS | ''>('');
   const [slksLamaNoKeppres, setSlksLamaNoKeppres] = useState('');
   const [slksLamaTglKeppres, setSlksLamaTglKeppres] = useState('');
+  const [keppresHistory, setKeppresHistory] = useState<KeppresHistoryItem[]>(() =>
+    getKeppresHistory(usulanList)
+  );
+  const [showKeppresDropdown, setShowKeppresDropdown] = useState(false);
 
-  const [slksUsul, setSlksUsul] = useState<TingkatSLKS>('X');
+  const getAutoSlksUsul = (lama: TingkatSLKS | ''): TingkatSLKS => {
+    if (lama === 'X') return 'XX';
+    if (lama === 'XX' || lama === 'XXX') return 'XXX';
+    return 'X';
+  };
+
+  const slksUsul: TingkatSLKS = getAutoSlksUsul(slksLamaTingkat);
   const bulanPengusulan = pengaturan.bulanPengusulan || 8;
   const tahunPengusulan = pengaturan.tahunPengusulan || 2026;
 
@@ -75,15 +90,35 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
   const [statusKelayakan, setStatusKelayakan] = useState<StatusKelayakan>('MS');
   const [keteranganTms, setKeteranganTms] = useState('');
 
-  // Toast di atas layar
-  const [toast, setToast] = useState<{ type: 'success' | 'error' | 'warning'; message: string } | null>(null);
+  // Highlight kolom wajib yang terlewat
+  const [missingFields, setMissingFields] = useState<string[]>([]);
 
-  const showToast = (type: 'success' | 'error' | 'warning', message: string) => {
-    setToast({ type, message });
-    setTimeout(() => setToast(null), 4500);
+  // Notifikasi kanan atas untuk validasi / peringatan
+  const [topRightAlert, setTopRightAlert] = useState<{
+    title: string;
+    items: string[];
+    type: 'error' | 'warning';
+  } | null>(null);
+
+  // Loading saat proses simpan
+  const [isSaving, setIsSaving] = useState(false);
+
+  // Notifikasi tengah layar (besar & jelas) saat berhasil simpan
+  const [centerSuccess, setCenterSuccess] = useState<{
+    nama: string;
+    slksUsul: TingkatSLKS;
+    syncNote: string;
+  } | null>(null);
+
+  const showTopRightAlert = (
+    type: 'error' | 'warning',
+    title: string,
+    items: string[]
+  ) => {
+    setTopRightAlert({ type, title, items });
+    setTimeout(() => setTopRightAlert(null), 5500);
   };
 
-  // Cek apakah NIP yang sedang diinput sudah ada di Daftar Usulan (kecuali sedang mengedit data tersebut)
   const cleanCurrentNip = nip.replace(/\D/g, '');
   const duplicateUsulan =
     cleanCurrentNip.length === 18
@@ -92,16 +127,15 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
         )
       : undefined;
 
-  // Mode edit usulan
   useEffect(() => {
     if (selectedUsulanForEdit) {
       const p = selectedUsulanForEdit.pegawai;
       setNip(p.nip);
       setSearchNip(p.nip);
-      setNama(p.nama);
+      setNama(formatNamaDanGelar(p.nama));
       setKdPangkat(p.kdPangkat || 'III/a');
-      setJabatan(p.jabatan || '');
-      setUnitKerja(p.unitKerja || '');
+      setJabatan(formatJabatanAtauUnitKerja(p.jabatan || ''));
+      setUnitKerja(formatJabatanAtauUnitKerja(p.unitKerja || ''));
       setJenisKelamin(p.jenisKelamin || 'Laki-laki');
       setTanggalLahir(p.tanggalLahir || '');
       setTmtCpns(p.tmtCpns || '');
@@ -114,9 +148,9 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
       setSlksLamaNoKeppres(selectedUsulanForEdit.slksLamaNoKeppres || '');
       setSlksLamaTglKeppres(selectedUsulanForEdit.slksLamaTglKeppres || '');
 
-      setSlksUsul(selectedUsulanForEdit.slksUsul);
       setStatusKelayakan(selectedUsulanForEdit.statusKelayakan);
       setKeteranganTms(selectedUsulanForEdit.keteranganTms || '');
+      setMissingFields([]);
     }
   }, [selectedUsulanForEdit]);
 
@@ -139,6 +173,16 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
     setKeteranganTms(hasil.status === 'TMS' ? hasil.alasan : '');
   }, [slksUsul, tmtCpns, mkPns.tahun, mkPns.bulan, noSkHukdis, noSkCltn, slksLamaTingkat]);
 
+  useEffect(() => {
+    setKeppresHistory(getKeppresHistory(usulanList));
+  }, [usulanList]);
+
+  const clearFieldError = (fieldKey: string) => {
+    if (missingFields.includes(fieldKey)) {
+      setMissingFields((prev) => prev.filter((k) => k !== fieldKey));
+    }
+  };
+
   const notifyIfAlreadyProposed = (targetNip: string) => {
     const clean = targetNip.replace(/\D/g, '');
     if (clean.length < 18) return;
@@ -146,16 +190,16 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
       (u) => u.pegawai.nip === clean && u.id !== selectedUsulanForEdit?.id
     );
     if (existing) {
-      showToast(
-        'warning',
-        `Pegawai a.n. ${existing.pegawai.nama} (NIP ${existing.pegawai.nip}) sudah pernah diusulkan pada SLKS ${existing.slksUsul}.`
-      );
+      showTopRightAlert('warning', 'Pegawai Sudah Pernah Diusulkan', [
+        `${existing.pegawai.nama} (NIP ${existing.pegawai.nip}) sudah terdaftar pada usulan SLKS ${existing.slksUsul}.`,
+      ]);
     }
   };
 
   const handleNipChange = (val: string) => {
     setNip(val);
     setSearchNip(val);
+    clearFieldError('nip');
 
     const parsed = parseNIP(val);
     if (parsed.isValid && parsed.tmtCpns) {
@@ -190,10 +234,10 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
   const fillPegawaiData = (p: Pegawai) => {
     setNip(p.nip);
     setSearchNip(p.nip);
-    setNama(p.nama);
+    setNama(formatNamaDanGelar(p.nama));
     setKdPangkat(p.kdPangkat);
-    setJabatan(p.jabatan);
-    setUnitKerja(p.unitKerja);
+    setJabatan(formatJabatanAtauUnitKerja(p.jabatan));
+    setUnitKerja(formatJabatanAtauUnitKerja(p.unitKerja));
     setJenisKelamin(p.jenisKelamin);
     setTanggalLahir(p.tanggalLahir);
     setTmtCpns(p.tmtCpns);
@@ -201,20 +245,17 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
     setTmtHukdis(p.tmtHukdis || '');
     setNoSkCltn(p.noSkCltn || '');
     setTmtCltn(p.tmtCltn || '');
+    setMissingFields([]);
 
     if (p.riwayatSlks && p.riwayatSlks.length > 0) {
       const last = p.riwayatSlks[p.riwayatSlks.length - 1];
       setSlksLamaTingkat(last.tingkat);
       setSlksLamaNoKeppres(last.noKeppres);
       setSlksLamaTglKeppres(last.tglKeppres);
-
-      if (last.tingkat === 'X') setSlksUsul('XX');
-      else if (last.tingkat === 'XX') setSlksUsul('XXX');
     } else {
       setSlksLamaTingkat('');
       setSlksLamaNoKeppres('');
       setSlksLamaTglKeppres('');
-      setSlksUsul('X');
     }
     setShowDropdown(false);
     notifyIfAlreadyProposed(p.nip);
@@ -237,33 +278,77 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
     setSlksLamaTingkat('');
     setSlksLamaNoKeppres('');
     setSlksLamaTglKeppres('');
-    setSlksUsul('X');
     setStatusKelayakan('MS');
     setKeteranganTms('');
+    setMissingFields([]);
     if (onClearEdit) onClearEdit();
   };
 
-  const handleSimpan = (e: React.FormEvent) => {
+  const handleSimpan = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSaving) return;
     const cleanNip = nip.replace(/\D/g, '');
+    const formattedNama = formatNamaDanGelar(nama);
+    const formattedJabatan = formatJabatanAtauUnitKerja(jabatan);
+    const formattedUnit = formatJabatanAtauUnitKerja(unitKerja);
+
+    setNama(formattedNama);
+    setJabatan(formattedJabatan);
+    setUnitKerja(formattedUnit);
+
+    const missingKeys: string[] = [];
+    const missingLabels: string[] = [];
+
     if (cleanNip.length < 18) {
-      showToast('error', 'NIP Pegawai harus terdiri dari 18 digit angka.');
-      return;
+      missingKeys.push('nip');
+      missingLabels.push('NIP (harus 18 digit)');
     }
-    if (!nama.trim()) {
-      showToast('error', 'Nama Pegawai wajib diisi.');
+    if (!kdPangkat) {
+      missingKeys.push('kdPangkat');
+      missingLabels.push('Pangkat & Golongan Ruang');
+    }
+    if (!formattedNama) {
+      missingKeys.push('nama');
+      missingLabels.push('Nama Lengkap & Gelar');
+    }
+    if (!formattedJabatan) {
+      missingKeys.push('jabatan');
+      missingLabels.push('Jabatan');
+    }
+    if (!formattedUnit) {
+      missingKeys.push('unitKerja');
+      missingLabels.push('Unit Kerja');
+    }
+
+    if (slksLamaTingkat === 'X' || slksLamaTingkat === 'XX') {
+      if (!slksLamaNoKeppres.trim() || slksLamaNoKeppres.trim() === '-') {
+        missingKeys.push('slksLamaNoKeppres');
+        missingLabels.push('No. Keppres SLKS Sebelumnya');
+      }
+      if (!slksLamaTglKeppres.trim()) {
+        missingKeys.push('slksLamaTglKeppres');
+        missingLabels.push('Tanggal Keppres SLKS Sebelumnya');
+      }
+    }
+
+    if (!slksUsul) {
+      missingKeys.push('slksUsul');
+      missingLabels.push('SLKS yang Diusulkan');
+    }
+
+    if (missingKeys.length > 0) {
+      setMissingFields(missingKeys);
+      showTopRightAlert('error', 'Kolom Wajib Belum Lengkap', missingLabels);
       return;
     }
 
-    // Cegah duplikasi berdasarkan NIP
     const existingByNip = usulanList.find(
       (u) => u.pegawai.nip === cleanNip && u.id !== selectedUsulanForEdit?.id
     );
     if (existingByNip) {
-      showToast(
-        'error',
-        `Tidak dapat menyimpan: NIP ${cleanNip} a.n. ${existingByNip.pegawai.nama} sudah ada di Daftar Usulan.`
-      );
+      showTopRightAlert('error', 'Data Pegawai Sudah Ada', [
+        `NIP ${cleanNip} a.n. ${existingByNip.pegawai.nama} sudah pernah diusulkan pada SLKS ${existingByNip.slksUsul}.`,
+      ]);
       return;
     }
 
@@ -281,19 +366,19 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
                 : slksLamaTingkat === 'XX'
                 ? '20 Tahun'
                 : '30 Tahun',
-            noKeppres: slksLamaNoKeppres || '-',
-            tglKeppres: slksLamaTglKeppres || '',
+            noKeppres: slksLamaNoKeppres.trim(),
+            tglKeppres: slksLamaTglKeppres,
           },
         ]
       : [];
 
     const pegawaiObj: Pegawai = {
       nip: cleanNip,
-      nama: nama.trim(),
+      nama: formattedNama,
       kdPangkat,
       namaPangkat,
-      jabatan: jabatan.trim(),
-      unitKerja: unitKerja.trim(),
+      jabatan: formattedJabatan,
+      unitKerja: formattedUnit,
       instansi: pengaturan.namaInstansi,
       kabKota,
       provinsi,
@@ -322,7 +407,7 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
       mkHukdisTahun: mkHukdis.tahun,
       mkHukdisBulan: mkHukdis.bulan,
       slksLamaTingkat,
-      slksLamaNoKeppres,
+      slksLamaNoKeppres: slksLamaNoKeppres.trim(),
       slksLamaTglKeppres,
       slksUsul,
       bulanPengusulan,
@@ -333,67 +418,187 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
       tanggalUsulan: new Date().toISOString().split('T')[0],
     };
 
+    setIsSaving(true);
+    if (slksLamaNoKeppres.trim() && slksLamaNoKeppres.trim() !== '-') {
+      setKeppresHistory(saveKeppresToHistory(slksLamaNoKeppres, slksLamaTglKeppres, usulanList));
+    }
     onSaveUsulan(usulanObj);
-    handleReset();
+
+    const minLoadingDelay = new Promise((resolve) => setTimeout(resolve, 650));
 
     if (isGoogleSheetConfigured()) {
-      sendUsulanToGoogleAppsScript(usulanObj, pengaturan).then((res) => {
-        if (res.success) {
-          showToast('success', `Usulan ${usulanObj.pegawai.nama} tersimpan & tersinkron ke Google Sheet.`);
-        } else {
-          showToast('success', `Usulan ${usulanObj.pegawai.nama} tersimpan di perangkat.`);
-        }
+      const [, res] = await Promise.all([
+        minLoadingDelay,
+        sendUsulanToGoogleAppsScript(usulanObj, pengaturan),
+      ]);
+      setIsSaving(false);
+      handleReset();
+      setCenterSuccess({
+        nama: usulanObj.pegawai.nama,
+        slksUsul: usulanObj.slksUsul,
+        syncNote: res.success
+          ? 'Data tersimpan rapi di perangkat dan Google Sheet.'
+          : 'Data tersimpan di perangkat.',
       });
     } else {
-      showToast('success', `Usulan ${usulanObj.pegawai.nama} berhasil disimpan.`);
+      await minLoadingDelay;
+      setIsSaving(false);
+      handleReset();
+      setCenterSuccess({
+        nama: usulanObj.pegawai.nama,
+        slksUsul: usulanObj.slksUsul,
+        syncNote: 'Data usulan berhasil ditambahkan ke Daftar Usulan.',
+      });
     }
+
+    setTimeout(() => {
+      setCenterSuccess(null);
+    }, 3800);
   };
 
   const bulanLabel = DAFTAR_BULAN.find((b) => b.value === bulanPengusulan)?.label || 'Agustus';
+  const hasSlksLama = slksLamaTingkat === 'X' || slksLamaTingkat === 'XX';
+
+  const keppresMatches = keppresHistory
+    .filter((item) => {
+      const q = slksLamaNoKeppres.trim().toLowerCase();
+      return !q || item.noKeppres.toLowerCase().includes(q);
+    })
+    .slice(0, 5);
+
+  const handleNoKeppresChange = (val: string) => {
+    setSlksLamaNoKeppres(val);
+    clearFieldError('slksLamaNoKeppres');
+    setShowKeppresDropdown(true);
+
+    const exact = keppresHistory.find(
+      (item) => item.noKeppres.trim().toLowerCase() === val.trim().toLowerCase()
+    );
+    if (exact && exact.tglKeppres) {
+      setSlksLamaTglKeppres(exact.tglKeppres);
+      clearFieldError('slksLamaTglKeppres');
+    }
+  };
+
+  const handleSelectKeppresHistory = (item: KeppresHistoryItem) => {
+    setSlksLamaNoKeppres(item.noKeppres);
+    clearFieldError('slksLamaNoKeppres');
+    if (item.tglKeppres) {
+      setSlksLamaTglKeppres(item.tglKeppres);
+      clearFieldError('slksLamaTglKeppres');
+    }
+    setShowKeppresDropdown(false);
+  };
+
+  const inputClass = (key: string, extra = '', isRequired = true) =>
+    `w-full rounded-lg text-sm outline-none transition-colors ${
+      missingFields.includes(key)
+        ? 'border-2 border-rose-500 bg-rose-50/40 focus:border-rose-600 focus:ring-2 focus:ring-rose-500/20'
+        : isRequired
+        ? 'border border-orange-300 border-l-4 border-l-orange-500 bg-white focus:border-orange-500 focus:ring-2 focus:ring-orange-500/15'
+        : 'border border-stone-300 bg-white focus:border-orange-500 focus:ring-2 focus:ring-orange-500/15'
+    } ${extra}`;
 
   return (
     <div className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-3 sm:py-4 flex-1 flex flex-col gap-3">
-      {/* Notifikasi di ATAS Layar */}
-      {toast && (
+      {/* NOTIFIKASI KANAN ATAS: Kolom Wajib Belum Diisi / Peringatan Duplikat */}
+      {topRightAlert && (
         <div
-          className={`fixed top-16 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-xl shadow-xl flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-white max-w-xl w-[calc(100%-2rem)] sm:w-auto ${
-            toast.type === 'success'
-              ? 'bg-emerald-800'
-              : toast.type === 'warning'
-              ? 'bg-amber-700'
-              : 'bg-rose-700'
+          className={`fixed top-16 right-4 sm:right-6 z-50 w-[calc(100%-2rem)] sm:w-96 rounded-xl shadow-xl border p-4 text-white ${
+            topRightAlert.type === 'error'
+              ? 'bg-rose-800 border-rose-500'
+              : 'bg-amber-700 border-amber-400'
           }`}
         >
-          {toast.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-200 shrink-0" />
-          ) : (
-            <AlertTriangle className="w-4 h-4 text-amber-200 shrink-0" />
-          )}
-          <span className="flex-1">{toast.message}</span>
-          <button
-            type="button"
-            onClick={() => setToast(null)}
-            className="text-white/70 hover:text-white cursor-pointer"
-            aria-label="Tutup notifikasi"
+          <div className="flex items-start gap-3">
+            <AlertTriangle className="w-5 h-5 text-amber-200 shrink-0 mt-0.5" />
+            <div className="flex-1 min-w-0">
+              <div className="text-sm font-bold">{topRightAlert.title}</div>
+              <ul className="mt-1.5 space-y-0.5 text-xs text-white/95 list-disc list-inside">
+                {topRightAlert.items.map((item, idx) => (
+                  <li key={idx}>{item}</li>
+                ))}
+              </ul>
+            </div>
+            <button
+              type="button"
+              onClick={() => setTopRightAlert(null)}
+              className="text-white/75 hover:text-white cursor-pointer shrink-0"
+              aria-label="Tutup peringatan"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* NOTIFIKASI LOADING TENGAH LAYAR: Sedang Menyimpan */}
+      {isSaving && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/35 backdrop-blur-[2px]">
+          <div className="bg-white border-2 border-orange-400 rounded-2xl shadow-2xl max-w-sm w-full p-6 text-center space-y-3">
+            <div className="w-14 h-14 rounded-full bg-orange-100 text-orange-600 flex items-center justify-center mx-auto">
+              <Loader2 className="w-8 h-8 animate-spin" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-base sm:text-lg font-extrabold text-stone-900">
+                Menyimpan Usulan...
+              </h3>
+              <p className="text-xs font-medium text-stone-600">
+                Mohon tunggu sebentar, data sedang diproses.
+              </p>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* NOTIFIKASI TENGAH LAYAR (BESAR & JELAS): Berhasil Simpan Usulan */}
+      {centerSuccess && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/30 backdrop-blur-[2px]"
+          onClick={() => setCenterSuccess(null)}
+        >
+          <div
+            className="bg-white border-2 border-emerald-500 rounded-2xl shadow-2xl max-w-md w-full p-6 text-center space-y-3"
+            onClick={(e) => e.stopPropagation()}
           >
-            <X className="w-4 h-4" />
-          </button>
+            <div className="w-14 h-14 rounded-full bg-emerald-100 text-emerald-600 flex items-center justify-center mx-auto">
+              <CheckCircle2 className="w-8 h-8" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-lg sm:text-xl font-extrabold text-stone-900">
+                Usulan Berhasil Disimpan!
+              </h3>
+              <p className="text-sm font-bold text-orange-700">
+                {centerSuccess.nama}
+              </p>
+              <p className="text-xs font-semibold text-stone-600">
+                Kategori: SLKS {centerSuccess.slksUsul} · {centerSuccess.syncNote}
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setCenterSuccess(null)}
+              className="px-6 py-2 bg-orange-600 hover:bg-orange-700 text-white rounded-lg text-xs font-bold transition-colors cursor-pointer"
+            >
+              Tutup
+            </button>
+          </div>
         </div>
       )}
 
       {/* Judul Besar + Pembuatnya */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-2 pb-1 border-b border-slate-200/80 shrink-0">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-2 pb-1.5 border-b border-stone-200/90 shrink-0">
         <div>
-          <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-900">
+          <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-stone-900">
             {selectedUsulanForEdit && usulanList.some((u) => u.id === selectedUsulanForEdit.id)
               ? 'Edit Usulan Satyalancana Karya Satya'
               : 'Pengusulan Satyalancana Karya Satya'}
           </h1>
-          <p className="text-xs sm:text-sm text-slate-500 mt-0.5">
-            Oleh <strong className="text-teal-800 font-semibold">Margono Wibowo</strong> · BKPSDM Kabupaten Mukomuko
+          <p className="text-xs sm:text-sm text-stone-500 mt-0.5">
+            Oleh <strong className="text-orange-600 font-semibold">Margono Wibowo</strong> · BKPSDM Kabupaten Mukomuko
           </p>
         </div>
-        <div className="flex items-center gap-3 text-xs text-slate-600 font-medium shrink-0">
+        <div className="flex items-center gap-3 text-xs text-stone-600 font-medium shrink-0">
           {selectedUsulanForEdit && (
             <button
               type="button"
@@ -404,7 +609,7 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
             </button>
           )}
           <span>
-            {kabKota}, {provinsi} · <span className="font-mono text-slate-800 font-semibold">{kdWil}</span> · {bulanLabel} {tahunPengusulan}
+            {kabKota}, {provinsi} · <span className="font-mono text-stone-800 font-semibold">{kdWil}</span> · {bulanLabel} {tahunPengusulan}
           </span>
         </div>
       </div>
@@ -415,14 +620,14 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
           <div className="flex items-center gap-2 font-semibold">
             <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
             <span>
-              Pegawai a.n. <strong>{duplicateUsulan.pegawai.nama}</strong> (NIP {duplicateUsulan.pegawai.nip}) sudah pernah diusulkan untuk <strong>SLKS {duplicateUsulan.slksUsul}</strong>. Data ganda tidak dapat disimpan.
+              Pegawai a.n. <strong>{duplicateUsulan.pegawai.nama}</strong> (NIP {duplicateUsulan.pegawai.nip}) sudah pernah diusulkan untuk <strong>SLKS {duplicateUsulan.slksUsul}</strong>.
             </span>
           </div>
           {onEditExisting && (
             <button
               type="button"
               onClick={() => onEditExisting(duplicateUsulan)}
-              className="px-3 py-1 bg-amber-700 hover:bg-amber-800 text-white rounded-lg font-bold text-xs cursor-pointer shrink-0 self-start sm:self-auto"
+              className="px-3 py-1 bg-orange-600 hover:bg-orange-700 text-white rounded-lg font-bold text-xs cursor-pointer shrink-0 self-start sm:self-auto"
             >
               Edit Usulan Yang Ada
             </button>
@@ -431,32 +636,32 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
       )}
 
       {/* Main 2-Column Full-Height Desktop Grid */}
-      <form onSubmit={handleSimpan} className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        {/* KOLOM KIRI (7 col): PENCARIAN NIP & NAMA YANG MENONJOL + BIODATA */}
+      <form noValidate onSubmit={handleSimpan} className="flex-1 grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+        {/* KOLOM KIRI (7 col) */}
         <div className="lg:col-span-7 flex flex-col gap-3">
-          {/* Fitur Cari NIP & Nama */}
-          <div className="relative bg-teal-900 text-white rounded-xl p-3 sm:p-3.5 shadow-sm shrink-0">
+          {/* Fitur Cari NIP & Nama (Slate-800 Nyaman di Mata + Aksen Oranye) */}
+          <div className="relative bg-slate-800 border border-slate-700 text-white rounded-xl p-3 sm:p-3.5 shadow-sm shrink-0">
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
-                <UserSearch className="w-4 h-4 text-amber-300" />
-                <span className="text-xs font-bold tracking-wide text-teal-50">
+                <UserSearch className="w-4 h-4 text-orange-400" />
+                <span className="text-xs font-bold tracking-wide text-slate-50">
                   Cari & Muat Data Pegawai Otomatis (NIP / Nama)
                 </span>
               </div>
-              <span className="text-[11px] text-teal-200/80 hidden sm:inline font-mono">
+              <span className="text-[11px] text-orange-300 hidden sm:inline font-mono font-medium">
                 {pegawaiList.length} ASN tersedia
               </span>
             </div>
 
             <div className="flex items-center gap-2">
               <div className="relative flex-1">
-                <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-stone-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={searchNip}
                   onChange={handleSearchInputChange}
                   placeholder="Ketik 18 digit NIP atau nama pegawai..."
-                  className="w-full pl-10 pr-9 py-2.5 bg-white text-slate-900 placeholder:text-slate-400 rounded-lg text-sm font-medium focus:outline-none focus:ring-2 focus:ring-amber-300"
+                  className="w-full pl-10 pr-9 py-2.5 bg-white border border-slate-300 text-stone-900 placeholder:text-stone-400 rounded-lg text-sm font-medium focus:outline-none focus:border-orange-400 focus:ring-2 focus:ring-orange-400/30"
                 />
                 {searchNip && (
                   <button
@@ -465,7 +670,7 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
                       setSearchNip('');
                       setShowDropdown(false);
                     }}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-stone-400 hover:text-stone-700 cursor-pointer"
                     aria-label="Bersihkan pencarian"
                   >
                     <X className="w-4 h-4" />
@@ -475,16 +680,16 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
               <button
                 type="button"
                 onClick={() => handleNipChange(searchNip)}
-                className="px-4 py-2.5 bg-amber-400 hover:bg-amber-300 text-slate-950 rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer shrink-0"
+                className="px-4 py-2.5 bg-orange-600 hover:bg-orange-500 text-white rounded-lg text-xs sm:text-sm font-bold transition-colors cursor-pointer shrink-0 shadow-xs"
               >
                 Muat Data
               </button>
             </div>
 
             {showDropdown && (
-              <div className="absolute z-40 left-0 right-0 top-full mt-1.5 bg-white border border-slate-200 rounded-xl shadow-xl max-h-60 overflow-y-auto divide-y divide-slate-100 text-slate-800">
+              <div className="absolute z-40 left-0 right-0 top-full mt-1.5 bg-white border border-stone-200 rounded-xl shadow-xl max-h-60 overflow-y-auto divide-y divide-stone-100 text-stone-800">
                 {filteredPegawai.length === 0 ? (
-                  <div className="px-4 py-3 text-xs text-slate-500">
+                  <div className="px-4 py-3 text-xs text-stone-500">
                     Pegawai tidak ditemukan di Master Data. Anda tetap dapat mengetik 18 digit NIP langsung di bawah.
                   </div>
                 ) : (
@@ -495,17 +700,17 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
                         key={p.nip}
                         type="button"
                         onClick={() => fillPegawaiData(p)}
-                        className="w-full px-4 py-2.5 text-left hover:bg-teal-50 transition-colors flex items-center justify-between gap-3 cursor-pointer"
+                        className="w-full px-4 py-2.5 text-left hover:bg-orange-50 transition-colors flex items-center justify-between gap-3 cursor-pointer"
                       >
                         <div className="min-w-0">
-                          <div className="text-sm font-bold text-slate-900 truncate">{p.nama}</div>
-                          <div className="text-xs text-slate-500 font-mono truncate mt-0.5">
+                          <div className="text-sm font-bold text-stone-900 truncate">{p.nama}</div>
+                          <div className="text-xs text-stone-500 font-mono truncate mt-0.5">
                             {p.nip} · {p.kdPangkat} · {p.jabatan}
                           </div>
                         </div>
                         <span
                           className={`text-xs font-bold shrink-0 ${
-                            sudahDiusulkan ? 'text-amber-700' : 'text-teal-800'
+                            sudahDiusulkan ? 'text-amber-700' : 'text-orange-600'
                           }`}
                         >
                           {sudahDiusulkan ? 'Sudah Diusulkan' : 'Pilih'}
@@ -519,44 +724,52 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
           </div>
 
           {/* Card Biodata Pegawai */}
-          <div className="flex-1 bg-white border border-slate-200 rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-3">
+          <div className="flex-1 bg-white border border-stone-200 rounded-xl p-4 sm:p-5 flex flex-col justify-between gap-3">
             <div className="space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
+              <div className="flex items-center justify-between border-b border-stone-100 pb-2">
                 <div className="flex items-center gap-2">
-                  <User className="w-4 h-4 text-teal-700" />
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+                  <User className="w-4 h-4 text-orange-600" />
+                  <h2 className="text-xs font-bold uppercase tracking-wider text-stone-800">
                     Biodata Pegawai
                   </h2>
                 </div>
-                {nip && (
-                  <span className="text-xs font-mono text-slate-500 tabular-nums">{nip}</span>
-                )}
+                <span className="text-[11px] font-semibold text-orange-600">
+                  * Garis pinggir oranye wajib diisi
+                </span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    NIP (18 Digit) *
+                  <label className="flex items-center justify-between text-xs font-bold text-stone-800 mb-1">
+                    <span>
+                      NIP (18 Digit) <span className="text-orange-600">*</span>
+                    </span>
+                    <span className="text-[10px] font-semibold text-orange-600">Wajib</span>
                   </label>
                   <input
                     type="text"
-                    required
                     maxLength={18}
                     value={nip}
                     onChange={(e) => handleNipChange(e.target.value)}
                     placeholder="198506142010011002"
-                    className="w-full px-3 py-2 border border-slate-300 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15 rounded-lg text-sm font-mono tracking-wide outline-none bg-white text-slate-900 font-semibold"
+                    className={inputClass('nip', 'px-3 py-2 font-mono tracking-wide text-stone-900 font-semibold')}
                   />
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Pangkat & Golongan Ruang *
+                  <label className="flex items-center justify-between text-xs font-bold text-stone-800 mb-1">
+                    <span>
+                      Pangkat & Golongan Ruang <span className="text-orange-600">*</span>
+                    </span>
+                    <span className="text-[10px] font-semibold text-orange-600">Wajib</span>
                   </label>
                   <select
                     value={kdPangkat}
-                    onChange={(e) => setKdPangkat(e.target.value)}
-                    className="w-full px-3 py-2 border border-slate-300 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15 rounded-lg text-sm outline-none bg-white font-medium text-slate-800 cursor-pointer"
+                    onChange={(e) => {
+                      setKdPangkat(e.target.value);
+                      clearFieldError('kdPangkat');
+                    }}
+                    className={inputClass('kdPangkat', 'px-3 py-2 font-medium text-stone-800 cursor-pointer')}
                   >
                     {DAFTAR_PANGKAT_GOLONGAN.map((item) => (
                       <option key={item.kode} value={item.kode}>
@@ -568,268 +781,353 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Nama Lengkap (dengan Gelar) *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={nama}
-                  onChange={(e) => setNama(e.target.value)}
-                  placeholder="Contoh: Budi Santoso, S.STP., M.AP."
-                  className="w-full px-3 py-2 border border-slate-300 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15 rounded-lg text-sm outline-none font-semibold text-slate-900 placeholder:text-slate-400"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Jabatan *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={jabatan}
-                  onChange={(e) => setJabatan(e.target.value)}
-                  placeholder="Contoh: Kepala Sub Bagian Umum dan Kepegawaian"
-                  className="w-full px-3 py-2 border border-slate-300 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15 rounded-lg text-sm outline-none text-slate-800 placeholder:text-slate-400"
-                />
-              </div>
-
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1">
-                  Unit Kerja *
-                </label>
-                <input
-                  type="text"
-                  required
-                  value={unitKerja}
-                  onChange={(e) => setUnitKerja(e.target.value)}
-                  placeholder="Contoh: Badan Kepegawaian dan Pengembangan Sumber Daya Manusia"
-                  className="w-full px-3 py-2.5 border border-slate-300 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/15 rounded-lg text-sm outline-none text-slate-800 placeholder:text-slate-400"
-                />
-              </div>
-            </div>
-
-            <div className="space-y-3 pt-2 border-t border-slate-100">
-              {/* Wilayah Administrasi (Permanen Sistem) */}
-              <div>
-                <div className="flex items-center justify-between mb-1.5">
-                  <span className="text-[11px] font-semibold text-slate-600">Wilayah Administrasi</span>
-                  <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
-                    <Lock className="w-3 h-3" /> Permanen Sistem
+                <label className="flex items-center justify-between text-xs font-bold text-stone-800 mb-1">
+                  <span>
+                    Nama Lengkap (dengan Gelar) <span className="text-orange-600">*</span>
                   </span>
-                </div>
-                <div className="grid grid-cols-3 gap-2.5">
-                  <div>
-                    <label className="block text-[10px] text-slate-500 mb-0.5">Kabupaten</label>
-                    <input
-                      type="text"
-                      readOnly
-                      disabled
-                      value={kabKota}
-                      className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 cursor-not-allowed"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] text-slate-500 mb-0.5">Provinsi</label>
-                    <input
-                      type="text"
-                      readOnly
-                      disabled
-                      value={provinsi}
-                      className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 cursor-not-allowed"
-                    />
-                  </div>
-                  <div>
-                    <label className="block text-[10px] text-slate-500 mb-0.5">Kode Wilayah</label>
-                    <input
-                      type="text"
-                      readOnly
-                      disabled
-                      value={kdWil}
-                      className="w-full px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-semibold text-slate-700 cursor-not-allowed"
-                    />
-                  </div>
-                </div>
+                  <span className="text-[10px] font-semibold text-orange-600">Wajib · Auto Capital Each Word</span>
+                </label>
+                <input
+                  type="text"
+                  value={nama}
+                  onChange={(e) => {
+                    setNama(e.target.value);
+                    clearFieldError('nama');
+                  }}
+                  onBlur={() => setNama((prev) => formatNamaDanGelar(prev))}
+                  placeholder="Contoh: Budi Santoso, S.STP., M.AP."
+                  className={inputClass('nama', 'px-3 py-2 font-semibold text-stone-900 placeholder:text-stone-400')}
+                />
               </div>
 
-              {/* Keterangan Disiplin & CLTN */}
-              <div className="pt-2 border-t border-slate-100 space-y-2">
-                <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-700">
-                  <ShieldCheck className="w-3.5 h-3.5 text-amber-600" />
-                  <span>Keterangan Disiplin & CLTN</span>
-                </div>
-                <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 text-xs">
-                  <div className="sm:col-span-7">
-                    <label className="block text-[10px] font-medium text-slate-600 mb-0.5">No. SK Hukdis</label>
-                    <input
-                      type="text"
-                      value={noSkHukdis}
-                      onChange={(e) => setNoSkHukdis(e.target.value)}
-                      placeholder="Kosongkan jika tidak ada"
-                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono outline-none focus:border-teal-600"
-                    />
-                  </div>
-                  <div className="sm:col-span-5">
-                    <label className="block text-[10px] font-medium text-slate-600 mb-0.5">TMT Hukdis</label>
-                    <input
-                      type="date"
-                      value={tmtHukdis}
-                      onChange={(e) => setTmtHukdis(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono outline-none focus:border-teal-600"
-                    />
-                  </div>
-                  <div className="sm:col-span-7">
-                    <label className="block text-[10px] font-medium text-slate-600 mb-0.5">No. SK CLTN</label>
-                    <input
-                      type="text"
-                      value={noSkCltn}
-                      onChange={(e) => setNoSkCltn(e.target.value)}
-                      placeholder="Kosongkan jika tidak ada"
-                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono outline-none focus:border-teal-600"
-                    />
-                  </div>
-                  <div className="sm:col-span-5">
-                    <label className="block text-[10px] font-medium text-slate-600 mb-0.5">TMT CLTN</label>
-                    <input
-                      type="date"
-                      value={tmtCltn}
-                      onChange={(e) => setTmtCltn(e.target.value)}
-                      className="w-full px-2.5 py-1.5 bg-white border border-slate-300 rounded-lg text-xs font-mono outline-none focus:border-teal-600"
-                    />
-                  </div>
-                </div>
+              <div>
+                <label className="flex items-center justify-between text-xs font-bold text-stone-800 mb-1">
+                  <span>
+                    Jabatan <span className="text-orange-600">*</span>
+                  </span>
+                  <span className="text-[10px] font-semibold text-orange-600">Wajib · Tanpa koma</span>
+                </label>
+                <input
+                  type="text"
+                  value={jabatan}
+                  onChange={(e) => {
+                    setJabatan(e.target.value);
+                    clearFieldError('jabatan');
+                  }}
+                  onBlur={() => setJabatan((prev) => formatJabatanAtauUnitKerja(prev))}
+                  placeholder="Contoh: Kepala Sub Bagian Umum Dan Kepegawaian"
+                  className={inputClass('jabatan', 'px-3 py-2 text-stone-800 placeholder:text-stone-400')}
+                />
+              </div>
+
+              <div>
+                <label className="flex items-center justify-between text-xs font-bold text-stone-800 mb-1">
+                  <span>
+                    Unit Kerja <span className="text-orange-600">*</span>
+                  </span>
+                  <span className="text-[10px] font-semibold text-orange-600">Wajib · Tanpa koma</span>
+                </label>
+                <textarea
+                  rows={2}
+                  value={unitKerja}
+                  onChange={(e) => {
+                    setUnitKerja(e.target.value.replace(/[\r\n]+/g, ' '));
+                    clearFieldError('unitKerja');
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      (e.target as HTMLTextAreaElement).blur();
+                    }
+                  }}
+                  onBlur={() => setUnitKerja((prev) => formatJabatanAtauUnitKerja(prev))}
+                  placeholder="Contoh: SD Negeri 01 Kecamatan Kota Mukomuko"
+                  className={inputClass('unitKerja', 'px-3 py-2 text-stone-800 placeholder:text-stone-400 resize-none leading-snug')}
+                />
               </div>
             </div>
-          </div>
-        </div>
 
-        {/* KOLOM KANAN (5 col): MASA KERJA, SLKS LAMA, USULAN & SIMPAN */}
-        <div className="lg:col-span-5 flex flex-col gap-3">
-          {/* Card TMT CPNS & Masa Kerja */}
-          <div className="flex-1 bg-white border border-slate-200 rounded-xl p-4 flex flex-col justify-between gap-3">
-            <div className="space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                <div className="flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-teal-700" />
-                  <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                    TMT CPNS & Masa Kerja
-                  </h2>
-                </div>
-                <span className="inline-flex items-center gap-1 text-[11px] text-slate-400">
-                  <Lock className="w-3 h-3" /> Otomatis dari NIP
+            {/* Wilayah Administrasi (Permanen Sistem) */}
+            <div className="pt-2.5 border-t border-stone-100">
+              <div className="flex items-center justify-between mb-1.5">
+                <span className="text-[11px] font-semibold text-stone-600">Wilayah Administrasi</span>
+                <span className="inline-flex items-center gap-1 text-[11px] text-stone-400">
+                  <Lock className="w-3 h-3" /> Permanen Sistem
                 </span>
               </div>
-
-              <div className="grid grid-cols-2 gap-2.5 text-xs">
+              <div className="grid grid-cols-3 gap-2.5">
                 <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-1">Tanggal Lahir</label>
+                  <label className="block text-[10px] text-stone-500 mb-0.5">Kabupaten</label>
                   <input
-                    type="date"
+                    type="text"
                     readOnly
                     disabled
-                    value={tanggalLahir}
-                    className="w-full px-2.5 py-2 border border-slate-200 rounded-lg text-xs font-mono bg-slate-50 text-slate-700 cursor-not-allowed font-semibold"
+                    value={kabKota}
+                    className="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-200 rounded-lg text-xs font-medium text-stone-700 cursor-not-allowed"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-1">Jenis Kelamin</label>
-                  <div className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700">
-                    {jenisKelamin || 'Laki-laki'}
-                  </div>
+                  <label className="block text-[10px] text-stone-500 mb-0.5">Provinsi</label>
+                  <input
+                    type="text"
+                    readOnly
+                    disabled
+                    value={provinsi}
+                    className="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-200 rounded-lg text-xs font-medium text-stone-700 cursor-not-allowed"
+                  />
                 </div>
-              </div>
-
-              <div className="text-xs">
-                <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                  TMT CPNS
-                </label>
-                <input
-                  type="date"
-                  readOnly
-                  disabled
-                  value={tmtCpns}
-                  className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-semibold text-slate-800 cursor-not-allowed"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              <div className="p-3 bg-teal-900 text-white rounded-lg">
-                <span className="text-[11px] font-semibold text-teal-200 block">
-                  Masa Kerja PNS
-                </span>
-                <div className="text-lg sm:text-xl font-bold font-mono mt-0.5 tabular-nums">
-                  {mkPns.tahun} Thn {mkPns.bulan} Bln
+                <div>
+                  <label className="block text-[10px] text-stone-500 mb-0.5">Kode Wilayah</label>
+                  <input
+                    type="text"
+                    readOnly
+                    disabled
+                    value={kdWil}
+                    className="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-200 rounded-lg text-xs font-mono font-semibold text-stone-700 cursor-not-allowed"
+                  />
                 </div>
-                <span className="text-[11px] text-teal-200/80 tabular-nums">
-                  Total {mkPns.totalBulan} Bulan
-                </span>
-              </div>
-
-              <div className="p-3 bg-slate-50 border border-slate-200 rounded-lg flex flex-col justify-center">
-                <span className="text-[11px] font-semibold text-slate-500 block">
-                  Potongan Hukdis
-                </span>
-                <div className="text-lg sm:text-xl font-bold font-mono text-slate-800 mt-0.5 tabular-nums">
-                  {mkHukdis.tahun} Thn {mkHukdis.bulan} Bln
-                </div>
-                <span className="text-[11px] text-slate-500">
-                  {noSkHukdis ? 'Ada SK Hukdis' : 'Nihil'}
-                </span>
               </div>
             </div>
           </div>
 
-          {/* Card SLKS Yang Sudah Diperoleh */}
-          <div className="bg-white border border-slate-200 rounded-xl p-4 space-y-2.5 shrink-0">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-1.5">
-              <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                SLKS Sebelumnya
-              </h2>
-              <span className="text-[11px] text-slate-400">Opsional</span>
+          {/* Card SLKS Sebelumnya */}
+          <div className="bg-white border border-stone-200 rounded-xl p-4 sm:p-5 space-y-3 shrink-0">
+            <div className="flex items-center justify-between border-b border-stone-100 pb-2">
+              <div className="flex items-center gap-2">
+                <Award className="w-4 h-4 text-orange-600" />
+                <h2 className="text-xs font-bold uppercase tracking-wider text-stone-800">
+                  SLKS Sebelumnya <span className="text-orange-600">*</span>
+                </h2>
+              </div>
+              <span className="text-[11px] font-semibold text-orange-600">
+                {hasSlksLama
+                  ? 'No. & Tgl Keppres wajib diisi'
+                  : 'Pilih Belum Ada jika usulan 10 Thn'}
+              </span>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5 text-xs">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3">
               <div className="sm:col-span-4">
-                <label className="block text-[10px] font-medium text-slate-600 mb-1">Tingkat</label>
+                <label className="flex items-center justify-between text-xs font-bold text-stone-800 mb-1">
+                  <span>
+                    Tingkat <span className="text-orange-600">*</span>
+                  </span>
+                  <span className="text-[10px] font-semibold text-orange-600">Wajib</span>
+                </label>
                 <select
                   value={slksLamaTingkat}
-                  onChange={(e) => setSlksLamaTingkat(e.target.value as TingkatSLKS | '')}
-                  className="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-xs outline-none focus:border-teal-600 cursor-pointer"
+                  onChange={(e) => {
+                    setSlksLamaTingkat(e.target.value as TingkatSLKS | '');
+                    clearFieldError('slksLamaNoKeppres');
+                    clearFieldError('slksLamaTglKeppres');
+                  }}
+                  className={inputClass('slksLamaTingkat', 'px-3 py-2 font-semibold text-stone-800 cursor-pointer')}
                 >
                   <option value="">Belum Ada</option>
                   <option value="X">10 Tahun (X)</option>
                   <option value="XX">20 Tahun (XX)</option>
                 </select>
               </div>
-              <div className="sm:col-span-5">
-                <label className="block text-[10px] font-medium text-slate-600 mb-1">No. Keppres</label>
+
+              <div className="sm:col-span-4 relative">
+                <label className="flex items-center justify-between text-xs font-bold text-stone-800 mb-1">
+                  <span>
+                    No. Keppres {hasSlksLama && <span className="text-orange-600">*</span>}
+                  </span>
+                  {hasSlksLama && <span className="text-[10px] font-semibold text-orange-600">Wajib</span>}
+                </label>
                 <input
                   type="text"
                   value={slksLamaNoKeppres}
-                  onChange={(e) => setSlksLamaNoKeppres(e.target.value)}
-                  placeholder="No. 42/TK/2015"
-                  className="w-full px-2.5 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono outline-none focus:border-teal-600"
+                  onFocus={() => setShowKeppresDropdown(true)}
+                  onBlur={() => setTimeout(() => setShowKeppresDropdown(false), 150)}
+                  onChange={(e) => handleNoKeppresChange(e.target.value)}
+                  placeholder={hasSlksLama ? 'Ketik / pilih riwayat' : 'No. 42/TK/2015'}
+                  className={inputClass('slksLamaNoKeppres', 'px-3 py-2 font-mono text-stone-800', hasSlksLama)}
                 />
+
+                {showKeppresDropdown && keppresMatches.length > 0 && (
+                  <div className="absolute z-40 left-0 right-0 bottom-full mb-1.5 bg-white border border-stone-200 rounded-xl shadow-xl overflow-hidden divide-y divide-stone-100">
+                    <div className="px-3 py-1.5 bg-stone-50 flex items-center justify-between text-[10px] font-semibold text-stone-500">
+                      <span className="inline-flex items-center gap-1">
+                        <History className="w-3 h-3 text-orange-600" />
+                        Riwayat Keppres
+                      </span>
+                      <span>Tampil {keppresMatches.length}/{keppresHistory.length}</span>
+                    </div>
+                    {keppresMatches.map((item) => (
+                      <button
+                        key={item.noKeppres}
+                        type="button"
+                        onMouseDown={(e) => {
+                          e.preventDefault();
+                          handleSelectKeppresHistory(item);
+                        }}
+                        className="w-full px-3 py-2 text-left hover:bg-orange-50 transition-colors flex items-center justify-between gap-2 cursor-pointer"
+                      >
+                        <span className="font-mono text-xs font-bold text-stone-900 truncate">
+                          {item.noKeppres}
+                        </span>
+                        <span className="text-[11px] font-mono text-orange-700 shrink-0">
+                          {item.tglKeppres || '-'}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
-              <div className="sm:col-span-3">
-                <label className="block text-[10px] font-medium text-slate-600 mb-1">Tgl Keppres</label>
+
+              <div className="sm:col-span-4">
+                <label className="flex items-center justify-between text-xs font-bold text-stone-800 mb-1">
+                  <span>
+                    Tgl Keppres {hasSlksLama && <span className="text-orange-600">*</span>}
+                  </span>
+                  {hasSlksLama && <span className="text-[10px] font-semibold text-orange-600">Wajib</span>}
+                </label>
                 <input
                   type="date"
                   value={slksLamaTglKeppres}
-                  onChange={(e) => setSlksLamaTglKeppres(e.target.value)}
-                  className="w-full px-2 py-2 bg-white border border-slate-300 rounded-lg text-xs font-mono outline-none focus:border-teal-600"
+                  onChange={(e) => {
+                    setSlksLamaTglKeppres(e.target.value);
+                    clearFieldError('slksLamaTglKeppres');
+                  }}
+                  className={inputClass('slksLamaTglKeppres', 'px-3 py-2 font-mono text-stone-800', hasSlksLama)}
+                />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* KOLOM KANAN (5 col) */}
+        <div className="lg:col-span-5 flex flex-col gap-3">
+          {/* Card TMT CPNS & Masa Kerja */}
+          <div className="bg-white border border-stone-200 rounded-xl p-4 space-y-2.5 shrink-0">
+            <div className="flex items-center justify-between border-b border-stone-100 pb-2">
+              <div className="flex items-center gap-2">
+                <Clock className="w-4 h-4 text-orange-600" />
+                <h2 className="text-xs font-bold uppercase tracking-wider text-stone-800">
+                  TMT CPNS & Masa Kerja
+                </h2>
+              </div>
+              <span className="inline-flex items-center gap-1 text-[11px] text-stone-400">
+                <Lock className="w-3 h-3" /> Otomatis dari NIP
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 text-xs">
+              <div>
+                <label className="block text-[11px] font-medium text-stone-600 mb-1">Tanggal Lahir</label>
+                <input
+                  type="date"
+                  readOnly
+                  disabled
+                  value={tanggalLahir}
+                  className="w-full px-2.5 py-1.5 border border-stone-200 rounded-lg text-xs font-mono bg-stone-50 text-stone-700 cursor-not-allowed font-semibold"
+                />
+              </div>
+              <div>
+                <label className="block text-[11px] font-medium text-stone-600 mb-1">Jenis Kelamin</label>
+                <div className="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-200 rounded-lg text-xs font-semibold text-stone-700">
+                  {jenisKelamin || 'Laki-laki'}
+                </div>
+              </div>
+            </div>
+
+            <div className="text-xs">
+              <label className="block text-[11px] font-medium text-stone-600 mb-1">TMT CPNS</label>
+              <input
+                type="date"
+                readOnly
+                disabled
+                value={tmtCpns}
+                className="w-full px-2.5 py-1.5 bg-stone-50 border border-stone-200 rounded-lg text-xs font-mono font-semibold text-stone-800 cursor-not-allowed"
+              />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5 pt-0.5">
+              <div className="p-3 bg-orange-50 border border-orange-200 border-l-4 border-l-orange-600 text-stone-900 rounded-xl">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-orange-700 block">
+                  Masa Kerja PNS
+                </span>
+                <div className="text-xl sm:text-2xl font-extrabold font-mono mt-0.5 tabular-nums text-stone-900 tracking-tight">
+                  {mkPns.tahun} Thn {mkPns.bulan} Bln
+                </div>
+                <span className="text-xs text-orange-700 tabular-nums font-semibold">
+                  Total {mkPns.totalBulan} Bulan
+                </span>
+              </div>
+
+              <div className="p-3 bg-stone-50 border border-stone-200 rounded-xl flex flex-col justify-center">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500 block">
+                  Potongan Hukdis
+                </span>
+                <div className="text-lg sm:text-xl font-bold font-mono text-stone-800 mt-0.5 tabular-nums">
+                  {mkHukdis.tahun} Thn {mkHukdis.bulan} Bln
+                </div>
+                <span className="text-xs text-stone-500 font-medium">
+                  {noSkHukdis ? 'Ada SK Hukdis' : 'Nihil'}
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* Keterangan Disiplin & CLTN */}
+          <div className="bg-white border border-stone-200 rounded-xl p-4 space-y-2.5 shrink-0">
+            <div className="flex items-center justify-between border-b border-stone-100 pb-1.5">
+              <div className="flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-stone-800">
+                <ShieldCheck className="w-4 h-4 text-orange-600" />
+                <span>Keterangan Disiplin & CLTN</span>
+              </div>
+              <span className="text-[11px] text-stone-400">Opsional</span>
+            </div>
+
+            <div className="grid grid-cols-12 gap-2 text-xs">
+              <div className="col-span-7">
+                <label className="block text-[10px] font-medium text-stone-600 mb-0.5">No. SK Hukdis</label>
+                <input
+                  type="text"
+                  value={noSkHukdis}
+                  onChange={(e) => setNoSkHukdis(e.target.value)}
+                  placeholder="Kosongkan jika nihil"
+                  className="w-full px-2.5 py-1.5 bg-white border border-stone-300 rounded-lg text-xs font-mono outline-none focus:border-orange-500"
+                />
+              </div>
+              <div className="col-span-5">
+                <label className="block text-[10px] font-medium text-stone-600 mb-0.5">TMT Hukdis</label>
+                <input
+                  type="date"
+                  value={tmtHukdis}
+                  onChange={(e) => setTmtHukdis(e.target.value)}
+                  className="w-full px-2 py-1.5 bg-white border border-stone-300 rounded-lg text-xs font-mono outline-none focus:border-orange-500"
+                />
+              </div>
+              <div className="col-span-7">
+                <label className="block text-[10px] font-medium text-stone-600 mb-0.5">No. SK CLTN</label>
+                <input
+                  type="text"
+                  value={noSkCltn}
+                  onChange={(e) => setNoSkCltn(e.target.value)}
+                  placeholder="Kosongkan jika nihil"
+                  className="w-full px-2.5 py-1.5 bg-white border border-stone-300 rounded-lg text-xs font-mono outline-none focus:border-orange-500"
+                />
+              </div>
+              <div className="col-span-5">
+                <label className="block text-[10px] font-medium text-stone-600 mb-0.5">TMT CLTN</label>
+                <input
+                  type="date"
+                  value={tmtCltn}
+                  onChange={(e) => setTmtCltn(e.target.value)}
+                  className="w-full px-2 py-1.5 bg-white border border-stone-300 rounded-lg text-xs font-mono outline-none focus:border-orange-500"
                 />
               </div>
             </div>
           </div>
 
-          {/* Card SLKS Yang Diusulkan & Simpan */}
-          <div className="flex-1 bg-white border border-slate-200 rounded-xl p-4 flex flex-col justify-between gap-3">
+          {/* Card SLKS Yang Diusulkan, Status Memenuhi Syarat Besar & Simpan */}
+          <div className="flex-1 bg-white border border-stone-200 rounded-xl p-4 flex flex-col justify-between gap-3">
             <div className="space-y-3">
-              <div className="flex items-center justify-between border-b border-slate-100 pb-2">
-                <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+              <div className="flex items-center justify-between border-b border-stone-100 pb-2">
+                <h2 className="text-xs font-bold uppercase tracking-wider text-stone-800">
                   SLKS Yang Diusulkan
                 </h2>
                 <MedalBadge tingkat={slksUsul} size="sm" />
@@ -837,49 +1135,58 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
 
               <div className="grid grid-cols-3 gap-2.5 text-xs">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-700 mb-1">SLKS Usulan *</label>
-                  <select
-                    value={slksUsul}
-                    onChange={(e) => setSlksUsul(e.target.value as TingkatSLKS)}
-                    className="w-full px-2.5 py-2 border border-teal-600 rounded-lg font-bold bg-teal-50/40 text-teal-950 text-xs outline-none cursor-pointer"
-                  >
-                    <option value="X">10 Thn (X)</option>
-                    <option value="XX">20 Thn (XX)</option>
-                    <option value="XXX">30 Thn (XXX)</option>
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-1">Bulan Usul</label>
-                  <div className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-semibold text-slate-700 flex items-center justify-between">
-                    <span className="truncate">{bulanLabel}</span>
-                    <Lock className="w-3 h-3 text-slate-400 shrink-0" />
+                  <label className="block text-[11px] font-bold text-stone-800 mb-1">
+                    SLKS Usulan
+                  </label>
+                  <div className="w-full px-2.5 py-2 border border-orange-200 border-l-4 border-l-orange-500 rounded-lg font-bold bg-orange-50/80 text-orange-950 text-xs flex items-center justify-between">
+                    <span>
+                      {slksUsul === 'X' ? '10 Thn (X)' : slksUsul === 'XX' ? '20 Thn (XX)' : '30 Thn (XXX)'}
+                    </span>
+                    <Lock className="w-3 h-3 text-orange-600 shrink-0" />
                   </div>
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-medium text-slate-600 mb-1">Tahun Usul</label>
-                  <div className="w-full px-2.5 py-2 bg-slate-50 border border-slate-200 rounded-lg text-xs font-mono font-semibold text-slate-700 flex items-center justify-between">
+                  <label className="block text-[11px] font-medium text-stone-600 mb-1">Bulan Usul</label>
+                  <div className="w-full px-2.5 py-2 bg-stone-50 border border-stone-200 rounded-lg text-xs font-semibold text-stone-700 flex items-center justify-between">
+                    <span className="truncate">{bulanLabel}</span>
+                    <Lock className="w-3 h-3 text-stone-400 shrink-0" />
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-medium text-stone-600 mb-1">Tahun Usul</label>
+                  <div className="w-full px-2.5 py-2 bg-stone-50 border border-stone-200 rounded-lg text-xs font-mono font-semibold text-stone-700 flex items-center justify-between">
                     <span>{tahunPengusulan}</span>
-                    <Lock className="w-3 h-3 text-slate-400 shrink-0" />
+                    <Lock className="w-3 h-3 text-stone-400 shrink-0" />
                   </div>
                 </div>
               </div>
 
-              {/* Notifikasi Kelayakan */}
+              {/* NOTIFIKASI MEMENUHI SYARAT: BESAR & JELAS */}
               {statusKelayakan === 'MS' ? (
-                <div className="px-3.5 py-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-center gap-2 text-xs font-semibold">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-                  <span>
-                    Memenuhi Syarat · Masa Kerja {mkPns.tahun} Thn {mkPns.bulan} Bln
-                  </span>
+                <div className="px-4 py-3.5 rounded-xl bg-emerald-50 border-2 border-emerald-400 text-emerald-950 flex items-center gap-3">
+                  <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
+                  <div>
+                    <div className="text-sm sm:text-base font-extrabold tracking-tight text-emerald-900">
+                      MEMENUHI SYARAT (MS)
+                    </div>
+                    <div className="text-xs font-semibold text-emerald-700 mt-0.5 tabular-nums">
+                      Masa Kerja {mkPns.tahun} Tahun {mkPns.bulan} Bulan · Layak Diusulkan
+                    </div>
+                  </div>
                 </div>
               ) : (
-                <div className="px-3.5 py-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-900 flex items-start gap-2 text-xs font-semibold">
-                  <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                  <span className="leading-snug">
-                    Belum Memenuhi Syarat · {keteranganTms || 'Masa kerja belum mencukupi.'}
-                  </span>
+                <div className="px-4 py-3.5 rounded-xl bg-rose-50 border-2 border-rose-400 text-rose-950 flex items-start gap-3">
+                  <AlertTriangle className="w-6 h-6 text-rose-600 shrink-0 mt-0.5" />
+                  <div>
+                    <div className="text-sm sm:text-base font-extrabold tracking-tight text-rose-900">
+                      BELUM MEMENUHI SYARAT (TMS)
+                    </div>
+                    <div className="text-xs font-semibold text-rose-700 mt-0.5 leading-snug">
+                      {keteranganTms || 'Masa kerja belum mencukupi.'}
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
@@ -887,17 +1194,28 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
             <div className="flex items-center gap-2.5 pt-1">
               <button
                 type="submit"
-                className="flex-1 py-2.5 px-4 bg-teal-700 hover:bg-teal-800 text-white rounded-lg text-xs sm:text-sm font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer"
+                disabled={isSaving}
+                className="flex-1 py-2.5 px-4 bg-orange-600 hover:bg-orange-700 disabled:opacity-70 text-white rounded-lg text-xs sm:text-sm font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:cursor-wait"
               >
-                <Save className="w-4 h-4" />
-                <span>Simpan Usulan</span>
+                {isSaving ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>Menyimpan...</span>
+                  </>
+                ) : (
+                  <>
+                    <Save className="w-4 h-4" />
+                    <span>Simpan Usulan</span>
+                  </>
+                )}
               </button>
               <button
                 type="button"
+                disabled={isSaving}
                 onClick={handleReset}
-                className="py-2.5 px-4 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                className="py-2.5 px-4 bg-stone-100 hover:bg-stone-200 disabled:opacity-50 text-stone-700 rounded-lg text-xs font-semibold transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                <RotateCcw className="w-3.5 h-3.5 text-slate-500" />
+                <RotateCcw className="w-3.5 h-3.5 text-stone-500" />
                 <span>Reset</span>
               </button>
             </div>

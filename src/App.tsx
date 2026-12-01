@@ -79,7 +79,6 @@ export default function App() {
 
   const handleDeletePegawai = (nip: string) => {
     const updated = deletePegawai(nip);
-    setPegawaiList(getPegawaiList());
     setPegawaiList(updated);
     if (isGoogleSheetConfigured()) {
       syncPegawaiListToGoogleSheet(updated);
@@ -97,6 +96,10 @@ export default function App() {
 
     const p = pegawaiList.find((item) => item.nip === nip);
     if (p) {
+      const lastSlks = p.riwayatSlks && p.riwayatSlks.length > 0 ? p.riwayatSlks[p.riwayatSlks.length - 1] : undefined;
+      const lamaTingkat = lastSlks?.tingkat || '';
+      const autoUsul = lamaTingkat === 'X' ? 'XX' : lamaTingkat === 'XX' || lamaTingkat === 'XXX' ? 'XXX' : 'X';
+
       setSelectedUsulanForEdit({
         id: `USL-${Date.now()}`,
         idPegawai: p.nip,
@@ -105,7 +108,10 @@ export default function App() {
         mkPnsBulan: 0,
         mkHukdisTahun: 0,
         mkHukdisBulan: 0,
-        slksUsul: 'X',
+        slksLamaTingkat: lamaTingkat,
+        slksLamaNoKeppres: lastSlks?.noKeppres || '',
+        slksLamaTglKeppres: lastSlks?.tglKeppres || '',
+        slksUsul: autoUsul,
         bulanPengusulan: pengaturan.bulanPengusulan || 8,
         tahunPengusulan: pengaturan.tahunPengusulan || 2026,
         statusKelayakan: 'MS',
@@ -139,7 +145,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F6F8F9] flex flex-col text-slate-800">
+    <div className="min-h-screen bg-[#F4F3EF] flex flex-col text-stone-800">
       <Navbar
         activeTab={activeTab}
         setActiveTab={setActiveTab}
@@ -189,11 +195,11 @@ export default function App() {
         )}
       </main>
 
-      <footer className="border-t border-slate-200/80 bg-white py-2 text-xs text-slate-500 mt-auto">
+      <footer className="border-t border-stone-200/80 bg-white py-2 text-xs text-stone-500 mt-auto">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2">
           <span>SI-SLKS · Pengusulan Satyalancana Karya Satya (PP No. 35/2010)</span>
           <span>
-            Dikembangkan oleh <strong className="text-slate-700">Margono Wibowo</strong> (BKPSDM Kabupaten Mukomuko)
+            Dikembangkan oleh <strong className="text-stone-700">Margono Wibowo</strong> (BKPSDM Kabupaten Mukomuko)
           </span>
         </div>
       </footer>

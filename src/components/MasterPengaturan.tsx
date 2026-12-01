@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { Pegawai, PengaturanInstansi } from '../types/slks';
-import { parseNIP, formatNIP } from '../utils/nipParser';
+import { parseNIP } from '../utils/nipParser';
 import { getPangkatName, resolvePangkat } from '../data/pangkatData';
+import { formatNamaDanGelar, formatJabatanAtauUnitKerja } from '../utils/textFormatter';
 import {
   FileSpreadsheet,
   Upload,
@@ -106,19 +107,19 @@ export const MasterPengaturan: React.FC<MasterPengaturanProps> = ({
       if (parts.length < 2) continue;
 
       const rawNip = (parts[nipIdx] || '').replace(/\D/g, '');
-      const nama = parts[namaIdx] || '';
-      if (!rawNip || rawNip.length < 18 || !nama) continue;
+      const rawNama = parts[namaIdx] || '';
+      if (!rawNip || rawNip.length < 18 || !rawNama) continue;
 
       const nipInfo = parseNIP(rawNip);
       const resolvedPangkat = resolvePangkat(parts[pangkatIdx] || 'Penata');
 
       result.push({
         nip: rawNip,
-        nama,
+        nama: formatNamaDanGelar(rawNama),
         kdPangkat: resolvedPangkat.kode,
         namaPangkat: resolvedPangkat.nama,
-        jabatan: parts[jabatanIdx] || 'Pegawai Negeri Sipil',
-        unitKerja: parts[unitIdx] || 'Instansi Terkait',
+        jabatan: formatJabatanAtauUnitKerja(parts[jabatanIdx] || 'Pegawai Negeri Sipil'),
+        unitKerja: formatJabatanAtauUnitKerja(parts[unitIdx] || 'Instansi Terkait'),
         instansi: pengaturan.namaInstansi,
         kabKota: pengaturan.kabKota,
         provinsi: pengaturan.provinsi,
@@ -201,12 +202,12 @@ export const MasterPengaturan: React.FC<MasterPengaturanProps> = ({
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5">
       {toastNotif && (
         <div
-          className={`fixed top-16 left-1/2 -translate-x-1/2 z-50 px-5 py-3 rounded-xl shadow-xl flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-white ${
+          className={`fixed top-16 right-4 sm:right-6 z-50 px-5 py-3 rounded-xl shadow-xl flex items-center gap-2.5 text-xs sm:text-sm font-semibold text-white ${
             toastNotif.type === 'success' ? 'bg-emerald-800' : 'bg-rose-700'
           }`}
         >
           {toastNotif.type === 'success' ? (
-            <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+            <CheckCircle2 className="w-4 h-4 text-emerald-200 shrink-0" />
           ) : (
             <AlertCircle className="w-4 h-4 text-rose-200 shrink-0" />
           )}
@@ -217,42 +218,42 @@ export const MasterPengaturan: React.FC<MasterPengaturanProps> = ({
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
+          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-stone-900">
             Master Data Pegawai
           </h1>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-stone-500 mt-0.5">
             Impor dan kelola basis data ASN (5 kolom CSV).
           </p>
         </div>
         <button
           type="button"
           onClick={handleDownloadTemplate}
-          className="inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-semibold text-teal-800 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg transition-colors cursor-pointer shrink-0"
+          className="inline-flex items-center gap-2 px-3.5 py-2 text-xs sm:text-sm font-semibold text-orange-700 bg-white border border-stone-200 hover:bg-orange-50 rounded-lg transition-colors cursor-pointer shrink-0"
         >
-          <Download className="w-4 h-4 text-teal-700" />
+          <Download className="w-4 h-4 text-orange-600" />
           <span>Unduh Template CSV</span>
         </button>
       </div>
 
       {/* Impor Data Pegawai */}
-      <div className="bg-white border border-slate-200 rounded-xl p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
+      <div className="bg-white border border-stone-200 rounded-xl p-5 grid grid-cols-1 lg:grid-cols-12 gap-5 items-center">
         <div className="lg:col-span-6 space-y-3">
           <div className="flex items-center gap-2">
-            <FileSpreadsheet className="w-4 h-4 text-teal-700" />
-            <h2 className="text-xs font-bold uppercase tracking-wider text-slate-800">
+            <FileSpreadsheet className="w-4 h-4 text-orange-600" />
+            <h2 className="text-xs font-bold uppercase tracking-wider text-stone-800">
               Format Impor Data Pegawai (CSV)
             </h2>
           </div>
 
-          <div className="border border-slate-200 rounded-lg overflow-hidden text-xs">
-            <div className="grid grid-cols-5 text-center font-semibold bg-slate-50 text-slate-700 py-2 divide-x divide-slate-200">
+          <div className="border border-stone-200 rounded-lg overflow-hidden text-xs">
+            <div className="grid grid-cols-5 text-center font-semibold bg-orange-50 text-stone-700 py-2 divide-x divide-stone-200">
               <div>NIP</div>
               <div>NAMA</div>
               <div>PANGKAT</div>
               <div>JABATAN</div>
               <div>UNIT_KERJA</div>
             </div>
-            <div className="grid grid-cols-5 text-center text-slate-500 py-2 divide-x divide-slate-100 text-[11px] bg-white font-mono">
+            <div className="grid grid-cols-5 text-center text-stone-500 py-2 divide-x divide-stone-100 text-[11px] bg-white font-mono">
               <div className="truncate px-1.5">19850614...</div>
               <div className="truncate px-1.5">Nama ASN</div>
               <div className="truncate px-1.5">III/c</div>
@@ -262,45 +263,45 @@ export const MasterPengaturan: React.FC<MasterPengaturanProps> = ({
           </div>
         </div>
 
-        <div className="lg:col-span-6 border-2 border-dashed border-slate-200 hover:border-teal-500 rounded-xl p-5 text-center bg-slate-50/50 transition-colors">
-          <Upload className="w-6 h-6 text-teal-700 mx-auto mb-1.5" />
-          <p className="text-xs font-semibold text-slate-700 mb-3">
+        <div className="lg:col-span-6 border-2 border-dashed border-orange-200 hover:border-orange-500 rounded-xl p-5 text-center bg-orange-50/40 transition-colors">
+          <Upload className="w-6 h-6 text-orange-600 mx-auto mb-1.5" />
+          <p className="text-xs font-semibold text-stone-700 mb-3">
             Pilih berkas CSV daftar pegawai (otomatis menggantikan daftar lama)
           </p>
           <input
             type="file"
             accept=".csv,.txt"
             onChange={handleFileUpload}
-            className="inline-block text-xs text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-teal-700 file:text-white hover:file:bg-teal-800 cursor-pointer"
+            className="inline-block text-xs text-stone-600 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-orange-600 file:text-white hover:file:bg-orange-700 cursor-pointer"
           />
         </div>
       </div>
 
       {/* Tabel Data Pegawai */}
-      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden">
-        <div className="p-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-white border border-stone-200 rounded-xl overflow-hidden">
+        <div className="p-4 border-b border-stone-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="flex items-center gap-2">
-            <Users className="w-4 h-4 text-teal-700" />
-            <h2 className="text-sm font-bold text-slate-900">
+            <Users className="w-4 h-4 text-orange-600" />
+            <h2 className="text-sm font-bold text-stone-900">
               Daftar Pegawai ({pegawaiList.length} ASN)
             </h2>
           </div>
 
           <div className="relative max-w-xs w-full">
-            <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-slate-400" />
+            <Search className="absolute left-3 top-2.5 h-3.5 w-3.5 text-stone-400" />
             <input
               type="text"
               value={searchPegawai}
               onChange={(e) => setSearchPegawai(e.target.value)}
               placeholder="Cari NIP, nama, atau unit..."
-              className="w-full pl-8 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs outline-none focus:bg-white focus:border-teal-600"
+              className="w-full pl-8 pr-3 py-1.5 bg-stone-50 border border-stone-200 rounded-lg text-xs outline-none focus:bg-white focus:border-orange-500"
             />
           </div>
         </div>
 
         <div className="overflow-x-auto max-h-[26rem]">
-          <table className="min-w-full divide-y divide-slate-200 text-xs">
-            <thead className="bg-slate-50 font-semibold text-slate-600 sticky top-0 z-10 text-[11px] uppercase tracking-wider">
+          <table className="min-w-full divide-y divide-stone-200 text-xs">
+            <thead className="bg-stone-50 font-semibold text-stone-600 sticky top-0 z-10 text-[11px] uppercase tracking-wider">
               <tr>
                 <th className="px-3.5 py-2.5 text-center w-10">No</th>
                 <th className="px-3.5 py-2.5 text-left">NIP</th>
@@ -311,28 +312,28 @@ export const MasterPengaturan: React.FC<MasterPengaturanProps> = ({
                 <th className="px-3.5 py-2.5 text-right w-28">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100 bg-white">
+            <tbody className="divide-y divide-stone-100 bg-white">
               {filteredPegawaiList.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-4 py-8 text-center text-slate-400">
+                  <td colSpan={7} className="px-4 py-8 text-center text-stone-400">
                     Belum ada data pegawai.
                   </td>
                 </tr>
               ) : (
                 filteredPegawaiList.map((p, idx) => (
-                  <tr key={p.nip} className="hover:bg-slate-50/80 transition-colors">
-                    <td className="px-3.5 py-2 text-center text-slate-400 font-mono tabular-nums">
+                  <tr key={p.nip} className="hover:bg-orange-50/40 transition-colors">
+                    <td className="px-3.5 py-2 text-center text-stone-400 font-mono tabular-nums">
                       {idx + 1}
                     </td>
-                    <td className="px-3.5 py-2 font-mono font-semibold text-slate-800 tabular-nums whitespace-nowrap">
-                      {formatNIP(p.nip)}
+                    <td className="px-3.5 py-2 font-mono font-semibold text-stone-800 tabular-nums whitespace-nowrap">
+                      {p.nip}
                     </td>
-                    <td className="px-3.5 py-2 font-bold text-slate-900">{p.nama}</td>
-                    <td className="px-3.5 py-2 text-slate-700 font-medium">
+                    <td className="px-3.5 py-2 font-bold text-stone-900">{p.nama}</td>
+                    <td className="px-3.5 py-2 text-stone-700 font-medium">
                       {getPangkatName(p.kdPangkat, p.namaPangkat)}
                     </td>
-                    <td className="px-3.5 py-2 text-slate-600 truncate max-w-xs">{p.jabatan}</td>
-                    <td className="px-3.5 py-2 text-slate-600 truncate max-w-xs">{p.unitKerja}</td>
+                    <td className="px-3.5 py-2 text-stone-600 truncate max-w-xs">{p.jabatan}</td>
+                    <td className="px-3.5 py-2 text-stone-600 truncate max-w-xs">{p.unitKerja}</td>
                     <td className="px-3.5 py-2 text-right whitespace-nowrap">
                       {confirmDeleteNip === p.nip ? (
                         <div className="inline-flex items-center gap-1">
@@ -349,7 +350,7 @@ export const MasterPengaturan: React.FC<MasterPengaturanProps> = ({
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteNip(null)}
-                            className="px-2 py-1 text-slate-600 hover:bg-slate-100 rounded text-[11px] font-semibold cursor-pointer"
+                            className="px-2 py-1 text-stone-600 hover:bg-stone-100 rounded text-[11px] font-semibold cursor-pointer"
                           >
                             Batal
                           </button>
@@ -359,14 +360,14 @@ export const MasterPengaturan: React.FC<MasterPengaturanProps> = ({
                           <button
                             type="button"
                             onClick={() => onSelectPegawaiForProposal(p.nip)}
-                            className="px-2.5 py-1 text-teal-800 hover:bg-teal-50 rounded-md font-semibold text-[11px] transition-colors cursor-pointer"
+                            className="px-2.5 py-1 text-orange-700 hover:bg-orange-50 rounded-md font-semibold text-[11px] transition-colors cursor-pointer"
                           >
                             Usulkan
                           </button>
                           <button
                             type="button"
                             onClick={() => setConfirmDeleteNip(p.nip)}
-                            className="p-1 text-slate-400 hover:text-rose-600 transition-colors cursor-pointer"
+                            className="p-1 text-stone-400 hover:text-rose-600 transition-colors cursor-pointer"
                             title="Hapus"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
