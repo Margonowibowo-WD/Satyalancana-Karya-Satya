@@ -21,6 +21,7 @@ import {
   Loader2,
   Award,
   History,
+  Edit,
 } from 'lucide-react';
 
 interface FormUsulanSLKSProps {
@@ -459,6 +460,21 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
   const bulanLabel = DAFTAR_BULAN.find((b) => b.value === bulanPengusulan)?.label || 'Agustus';
   const hasSlksLama = slksLamaTingkat === 'X' || slksLamaTingkat === 'XX';
 
+  const isEditingExisting = Boolean(
+    selectedUsulanForEdit && usulanList.some((u) => u.id === selectedUsulanForEdit.id)
+  );
+
+  const isDataComplete =
+    cleanCurrentNip.length === 18 &&
+    Boolean(kdPangkat) &&
+    Boolean(nama.trim()) &&
+    Boolean(jabatan.trim()) &&
+    Boolean(unitKerja.trim()) &&
+    Boolean(tmtCpns) &&
+    (!hasSlksLama ||
+      (Boolean(slksLamaNoKeppres.trim() && slksLamaNoKeppres.trim() !== '-') &&
+        Boolean(slksLamaTglKeppres.trim())));
+
   const keppresMatches = keppresHistory
     .filter((item) => {
       const q = slksLamaNoKeppres.trim().toLowerCase();
@@ -588,22 +604,30 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
 
       {/* Judul Besar + Pembuatnya */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-2 pb-1.5 border-b border-stone-200/90 shrink-0">
-        <div>
-          <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-stone-900">
-            {selectedUsulanForEdit && usulanList.some((u) => u.id === selectedUsulanForEdit.id)
-              ? 'Edit Usulan Satyalancana Karya Satya'
-              : 'Pengusulan Satyalancana Karya Satya'}
-          </h1>
-          <p className="text-xs sm:text-sm text-stone-500 mt-0.5">
-            Oleh <strong className="text-orange-600 font-semibold">Margono Wibowo</strong> · BKPSDM Kabupaten Mukomuko
-          </p>
+        <div className="flex flex-wrap items-center gap-2.5">
+          <div>
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-stone-900">
+              {isEditingExisting
+                ? 'Edit Usulan Satyalancana Karya Satya'
+                : 'Pengusulan Satyalancana Karya Satya'}
+            </h1>
+            <p className="text-xs sm:text-sm text-stone-500 mt-0.5">
+              Oleh <strong className="text-orange-600 font-semibold">Margono Wibowo</strong> · BKPSDM Kabupaten Mukomuko
+            </p>
+          </div>
+          {isEditingExisting && (
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-amber-500 text-white text-xs font-extrabold tracking-wide animate-edit-blink">
+              <Edit className="w-3.5 h-3.5" />
+              MODE EDIT / PERBAIKAN
+            </span>
+          )}
         </div>
         <div className="flex items-center gap-3 text-xs text-stone-600 font-medium shrink-0">
           {selectedUsulanForEdit && (
             <button
               type="button"
               onClick={handleReset}
-              className="text-xs font-semibold text-rose-700 hover:text-rose-900 underline cursor-pointer"
+              className="px-2.5 py-1 rounded-lg bg-rose-50 border border-rose-200 text-xs font-bold text-rose-700 hover:bg-rose-100 cursor-pointer"
             >
               Batal Edit
             </button>
@@ -627,9 +651,10 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
             <button
               type="button"
               onClick={() => onEditExisting(duplicateUsulan)}
-              className="px-3 py-1 bg-orange-600 hover:bg-orange-700 text-white rounded-lg font-bold text-xs cursor-pointer shrink-0 self-start sm:self-auto"
+              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 bg-orange-600 hover:bg-orange-700 text-white rounded-lg font-bold text-xs cursor-pointer shrink-0 self-start sm:self-auto animate-edit-blink"
             >
-              Edit Usulan Yang Ada
+              <Edit className="w-3.5 h-3.5" />
+              <span>Edit Usulan Yang Ada</span>
             </button>
           )}
         </div>
@@ -1163,9 +1188,24 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
                 </div>
               </div>
 
-              {/* NOTIFIKASI MEMENUHI SYARAT: BESAR & JELAS */}
-              {statusKelayakan === 'MS' ? (
-                <div className="px-4 py-3.5 rounded-xl bg-emerald-50 border-2 border-emerald-400 text-emerald-950 flex items-center gap-3">
+              {/* NOTIFIKASI MEMENUHI SYARAT: MUNCUL BERANIMASI SETELAH DATA TERINPUT LENGKAP */}
+              {!isDataComplete ? (
+                <div className="px-4 py-3.5 rounded-xl bg-stone-50 border border-dashed border-stone-300 text-stone-500 flex items-center gap-3">
+                  <Clock className="w-5 h-5 text-stone-400 shrink-0" />
+                  <div>
+                    <div className="text-xs sm:text-sm font-bold text-stone-600">
+                      Menunggu Kelengkapan Data
+                    </div>
+                    <div className="text-[11px] text-stone-500 mt-0.5">
+                      Lengkapi seluruh kolom wajib untuk memunculkan hasil MS / TMS.
+                    </div>
+                  </div>
+                </div>
+              ) : statusKelayakan === 'MS' ? (
+                <div
+                  key={`MS-${slksUsul}-${cleanCurrentNip}`}
+                  className="px-4 py-3.5 rounded-xl bg-emerald-50 border-2 border-emerald-400 text-emerald-950 flex items-center gap-3 animate-status-reveal shadow-xs"
+                >
                   <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
                   <div>
                     <div className="text-sm sm:text-base font-extrabold tracking-tight text-emerald-900">
@@ -1177,7 +1217,10 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
                   </div>
                 </div>
               ) : (
-                <div className="px-4 py-3.5 rounded-xl bg-rose-50 border-2 border-rose-400 text-rose-950 flex items-start gap-3">
+                <div
+                  key={`TMS-${slksUsul}-${cleanCurrentNip}`}
+                  className="px-4 py-3.5 rounded-xl bg-rose-50 border-2 border-rose-400 text-rose-950 flex items-start gap-3 animate-status-reveal shadow-xs"
+                >
                   <AlertTriangle className="w-6 h-6 text-rose-600 shrink-0 mt-0.5" />
                   <div>
                     <div className="text-sm sm:text-base font-extrabold tracking-tight text-rose-900">
@@ -1195,12 +1238,21 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
               <button
                 type="submit"
                 disabled={isSaving}
-                className="flex-1 py-2.5 px-4 bg-orange-600 hover:bg-orange-700 disabled:opacity-70 text-white rounded-lg text-xs sm:text-sm font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:cursor-wait"
+                className={`flex-1 py-2.5 px-4 text-white rounded-lg text-xs sm:text-sm font-bold transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-70 disabled:cursor-wait ${
+                  isEditingExisting
+                    ? 'bg-amber-600 hover:bg-amber-700 animate-edit-blink'
+                    : 'bg-orange-600 hover:bg-orange-700'
+                }`}
               >
                 {isSaving ? (
                   <>
                     <Loader2 className="w-4 h-4 animate-spin" />
                     <span>Menyimpan...</span>
+                  </>
+                ) : isEditingExisting ? (
+                  <>
+                    <Edit className="w-4 h-4" />
+                    <span>Simpan Perubahan (Edit)</span>
                   </>
                 ) : (
                   <>

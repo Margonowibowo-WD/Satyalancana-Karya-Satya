@@ -178,6 +178,7 @@ export default function App() {
               onDeleteUsulan={handleDeleteUsulan}
               pengaturan={pengaturan}
               onExportBackup={handleExportBackup}
+              editingUsulanId={selectedUsulanForEdit?.id}
             />
           </div>
         )}

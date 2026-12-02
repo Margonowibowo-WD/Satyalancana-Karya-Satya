@@ -23,6 +23,7 @@ interface TabelDaftarUsulanProps {
   onDeleteUsulan: (id: string) => void;
   pengaturan?: PengaturanInstansi;
   onExportBackup?: () => void;
+  editingUsulanId?: string | null;
 }
 
 export const TabelDaftarUsulan: React.FC<TabelDaftarUsulanProps> = ({
@@ -31,6 +32,7 @@ export const TabelDaftarUsulan: React.FC<TabelDaftarUsulanProps> = ({
   onDeleteUsulan,
   pengaturan,
   onExportBackup,
+  editingUsulanId,
 }) => {
   const [searchTerm, setSearchTerm] = useState('');
   const [filterKelayakan, setFilterKelayakan] = useState<StatusKelayakan | 'ALL'>('ALL');
@@ -464,19 +466,37 @@ export const TabelDaftarUsulan: React.FC<TabelDaftarUsulanProps> = ({
                             </button>
                           </div>
                         ) : (
-                          <div className="inline-flex items-center gap-1">
-                            <button
-                              type="button"
-                              onClick={() => onEditUsulan(item)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-orange-700 hover:bg-orange-50 rounded-md transition-colors cursor-pointer"
-                            >
-                              <Edit className="w-3.5 h-3.5" />
-                              <span>Edit</span>
-                            </button>
+                          <div className="inline-flex items-center gap-1.5">
+                            {(() => {
+                              const isCurrentlyEditing = editingUsulanId === item.id;
+                              const needsFix = item.statusKelayakan === 'TMS';
+                              return (
+                                <button
+                                  type="button"
+                                  onClick={() => onEditUsulan(item)}
+                                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
+                                    isCurrentlyEditing
+                                      ? 'bg-orange-600 text-white border border-orange-700 animate-edit-blink'
+                                      : needsFix
+                                      ? 'bg-amber-500 hover:bg-amber-600 text-white border border-amber-600 animate-edit-blink'
+                                      : 'bg-orange-50 hover:bg-orange-600 text-orange-800 hover:text-white border border-orange-300'
+                                  }`}
+                                >
+                                  <Edit className="w-3.5 h-3.5" />
+                                  <span>
+                                    {isCurrentlyEditing
+                                      ? 'Sedang Diedit'
+                                      : needsFix
+                                      ? 'Perbaiki'
+                                      : 'Edit'}
+                                  </span>
+                                </button>
+                              );
+                            })()}
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteId(item.id)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-semibold text-rose-700 hover:bg-rose-50 rounded-md transition-colors cursor-pointer"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-50 border border-transparent hover:border-rose-200 rounded-lg transition-colors cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                               <span>Hapus</span>
