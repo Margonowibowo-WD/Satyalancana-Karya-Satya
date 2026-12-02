@@ -1,6 +1,6 @@
 import React from 'react';
 import { TingkatSLKS } from '../types/slks';
-import { Award } from 'lucide-react';
+import { SLKSMedalIcon } from './SLKSMedalIcon';
 
 interface MedalBadgeProps {
   tingkat: TingkatSLKS;
@@ -10,46 +10,52 @@ interface MedalBadgeProps {
 export const MedalBadge: React.FC<MedalBadgeProps> = ({ tingkat, size = 'md' }) => {
   const config = {
     X: {
-      label: '10 Tahun',
+      label: '10 Thn',
       sub: 'Perunggu',
       romawi: 'X',
-      iconColor: 'text-amber-700',
-      textColor: 'text-stone-800',
-      dotColor: 'bg-amber-600',
+      boxClass:
+        'bg-gradient-to-r from-orange-100 via-amber-50 to-orange-100 border-[#C26B31] text-[#5C2B0C]',
+      subClass: 'text-[#8C451A]',
     },
     XX: {
-      label: '20 Tahun',
+      label: '20 Thn',
       sub: 'Perak',
       romawi: 'XX',
-      iconColor: 'text-stone-500',
-      textColor: 'text-stone-800',
-      dotColor: 'bg-stone-500',
+      boxClass:
+        'bg-gradient-to-r from-slate-200 via-white to-slate-200 border-slate-400 text-slate-900',
+      subClass: 'text-slate-600',
     },
     XXX: {
-      label: '30 Tahun',
+      label: '30 Thn',
       sub: 'Emas',
       romawi: 'XXX',
-      iconColor: 'text-orange-600',
-      textColor: 'text-orange-950',
-      dotColor: 'bg-orange-600',
+      boxClass:
+        'bg-gradient-to-r from-amber-200 via-yellow-50 to-amber-200 border-amber-500 text-amber-950 shadow-xs',
+      subClass: 'text-amber-800',
     },
   }[tingkat];
 
   if (size === 'sm') {
     return (
-      <span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${config.textColor} tabular-nums whitespace-nowrap`}>
-        <Award className={`w-3.5 h-3.5 shrink-0 ${config.iconColor}`} />
+      <span
+        className={`inline-flex items-center gap-1.5 pl-1.5 pr-2.5 py-1 rounded-lg border text-xs font-extrabold tabular-nums whitespace-nowrap ${config.boxClass}`}
+      >
+        <SLKSMedalIcon tingkat={tingkat} className="w-5 h-5 shrink-0 drop-shadow-2xs" />
         <span>SLKS {config.romawi}</span>
-        <span className="text-stone-400 font-normal">· {config.label}</span>
+        <span className={`font-semibold ${config.subClass}`}>· {config.sub}</span>
       </span>
     );
   }
 
   return (
-    <span className={`inline-flex items-center gap-2 text-xs font-semibold ${config.textColor} tabular-nums whitespace-nowrap`}>
-      <span className={`w-2 h-2 rounded-full ${config.dotColor}`} />
+    <span
+      className={`inline-flex items-center gap-2 pl-2 pr-3 py-1.5 rounded-lg border text-xs font-extrabold tabular-nums whitespace-nowrap ${config.boxClass}`}
+    >
+      <SLKSMedalIcon tingkat={tingkat} className="w-6 h-6 shrink-0 drop-shadow-2xs" />
       <span>SLKS {config.romawi}</span>
-      <span className="text-stone-500 font-normal">· {config.label} ({config.sub})</span>
+      <span className={`font-semibold ${config.subClass}`}>
+        · {config.label} ({config.sub})
+      </span>
     </span>
   );
 };

@@ -1,5 +1,5 @@
 import React from 'react';
-import { Award, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 
 export type ActiveTab = 'input' | 'daftar' | 'master';
 
@@ -29,12 +29,19 @@ export const Navbar: React.FC<NavbarProps> = ({
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between gap-8 h-14">
           <div className="flex items-center gap-2.5 shrink-0">
-            <div className="w-8 h-8 rounded-lg bg-orange-600 text-white flex items-center justify-center shrink-0">
-              <Award className="w-4 h-4" />
+            <img
+              src="./logo-slks.png"
+              alt="Logo SI-SLKS"
+              className="w-9 h-9 rounded-lg shrink-0 object-cover shadow-xs"
+            />
+            <div className="leading-tight">
+              <span className="text-base font-extrabold tracking-tight text-stone-900 whitespace-nowrap block">
+                SI-SLKS
+              </span>
+              <span className="text-[10px] font-semibold text-orange-700 tracking-wide uppercase whitespace-nowrap block">
+                Satyalancana Karya Satya
+              </span>
             </div>
-            <span className="text-base font-extrabold tracking-tight text-stone-900 whitespace-nowrap">
-              SI-SLKS
-            </span>
           </div>
 
           <nav className="hidden md:flex items-center gap-1" aria-label="Navigasi Utama">

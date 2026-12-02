@@ -6,6 +6,7 @@ import { formatNamaDanGelar, formatJabatanAtauUnitKerja } from '../utils/textFor
 import { sendUsulanToGoogleAppsScript, isGoogleSheetConfigured } from '../utils/googleSheetsSync';
 import { getKeppresHistory, saveKeppresToHistory, KeppresHistoryItem } from '../utils/keppresHistory';
 import { MedalBadge } from './MedalBadge';
+import { SLKSMedalIcon } from './SLKSMedalIcon';
 import {
   Search,
   CheckCircle2,
@@ -1163,11 +1164,26 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
                   <label className="block text-[11px] font-bold text-stone-800 mb-1">
                     SLKS Usulan
                   </label>
-                  <div className="w-full px-2.5 py-2 border border-orange-200 border-l-4 border-l-orange-500 rounded-lg font-bold bg-orange-50/80 text-orange-950 text-xs flex items-center justify-between">
-                    <span>
-                      {slksUsul === 'X' ? '10 Thn (X)' : slksUsul === 'XX' ? '20 Thn (XX)' : '30 Thn (XXX)'}
+                  <div
+                    className={`w-full px-2 py-1.5 border border-l-4 rounded-lg font-extrabold text-xs flex items-center justify-between gap-1 ${
+                      slksUsul === 'XXX'
+                        ? 'bg-gradient-to-r from-amber-100 to-yellow-50 border-amber-400 border-l-amber-500 text-amber-950'
+                        : slksUsul === 'XX'
+                        ? 'bg-gradient-to-r from-slate-200 to-white border-slate-400 border-l-slate-500 text-slate-900'
+                        : 'bg-gradient-to-r from-orange-100 to-amber-50 border-[#C26B31] border-l-[#9A4718] text-[#5C2B0C]'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-1.5 truncate">
+                      <SLKSMedalIcon tingkat={slksUsul} className="w-5 h-5 shrink-0" />
+                      <span className="truncate">
+                        {slksUsul === 'X'
+                          ? '10 · Perunggu'
+                          : slksUsul === 'XX'
+                          ? '20 · Perak'
+                          : '30 · Emas'}
+                      </span>
                     </span>
-                    <Lock className="w-3 h-3 text-orange-600 shrink-0" />
+                    <Lock className="w-3 h-3 opacity-60 shrink-0" />
                   </div>
                 </div>
 
@@ -1204,17 +1220,35 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
               ) : statusKelayakan === 'MS' ? (
                 <div
                   key={`MS-${slksUsul}-${cleanCurrentNip}`}
-                  className="px-4 py-3.5 rounded-xl bg-emerald-50 border-2 border-emerald-400 text-emerald-950 flex items-center gap-3 animate-status-reveal shadow-xs"
+                  className="px-4 py-3 rounded-xl bg-emerald-50 border-2 border-emerald-400 text-emerald-950 flex items-center gap-3.5 animate-status-reveal shadow-xs"
                 >
-                  <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
-                  <div>
-                    <div className="text-sm sm:text-base font-extrabold tracking-tight text-emerald-900">
-                      MEMENUHI SYARAT (MS)
+                  <SLKSMedalIcon tingkat={slksUsul} className="w-12 h-12 shrink-0 drop-shadow-sm" />
+                  <div className="min-w-0 flex-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm sm:text-base font-extrabold tracking-tight text-emerald-900">
+                        MEMENUHI SYARAT (MS)
+                      </span>
+                      <span
+                        className={`px-2 py-0.5 rounded-md text-[10px] font-extrabold uppercase tracking-wider border ${
+                          slksUsul === 'XXX'
+                            ? 'bg-amber-200 border-amber-500 text-amber-950'
+                            : slksUsul === 'XX'
+                            ? 'bg-slate-200 border-slate-400 text-slate-900'
+                            : 'bg-orange-200 border-[#C26B31] text-[#5C2B0C]'
+                        }`}
+                      >
+                        {slksUsul === 'XXX'
+                          ? 'Emas 30 Thn'
+                          : slksUsul === 'XX'
+                          ? 'Perak 20 Thn'
+                          : 'Perunggu 10 Thn'}
+                      </span>
                     </div>
                     <div className="text-xs font-semibold text-emerald-700 mt-0.5 tabular-nums">
                       Masa Kerja {mkPns.tahun} Tahun {mkPns.bulan} Bulan · Layak Diusulkan
                     </div>
                   </div>
+                  <CheckCircle2 className="w-6 h-6 text-emerald-600 shrink-0" />
                 </div>
               ) : (
                 <div
