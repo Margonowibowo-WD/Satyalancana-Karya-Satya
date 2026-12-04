@@ -322,12 +322,27 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
       missingLabels.push('Unit Kerja');
     }
 
-    if (slksLamaTingkat === 'X' || slksLamaTingkat === 'XX') {
-      if (!slksLamaNoKeppres.trim() || slksLamaNoKeppres.trim() === '-') {
+    const hasFilledNoKeppres =
+      Boolean(slksLamaNoKeppres.trim()) && slksLamaNoKeppres.trim() !== '-';
+    const hasFilledTglKeppres = Boolean(slksLamaTglKeppres.trim());
+
+    if (!slksLamaTingkat && (hasFilledNoKeppres || hasFilledTglKeppres)) {
+      missingKeys.push('slksLamaTingkat');
+      missingLabels.push('Tingkat SLKS Sebelumnya (wajib dipilih jika No. / Tgl Keppres diisi)');
+      if (!hasFilledNoKeppres) {
         missingKeys.push('slksLamaNoKeppres');
         missingLabels.push('No. Keppres SLKS Sebelumnya');
       }
-      if (!slksLamaTglKeppres.trim()) {
+      if (!hasFilledTglKeppres) {
+        missingKeys.push('slksLamaTglKeppres');
+        missingLabels.push('Tanggal Keppres SLKS Sebelumnya');
+      }
+    } else if (slksLamaTingkat === 'X' || slksLamaTingkat === 'XX') {
+      if (!hasFilledNoKeppres) {
+        missingKeys.push('slksLamaNoKeppres');
+        missingLabels.push('No. Keppres SLKS Sebelumnya');
+      }
+      if (!hasFilledTglKeppres) {
         missingKeys.push('slksLamaTglKeppres');
         missingLabels.push('Tanggal Keppres SLKS Sebelumnya');
       }
@@ -460,6 +475,13 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
 
   const bulanLabel = DAFTAR_BULAN.find((b) => b.value === bulanPengusulan)?.label || 'Agustus';
   const hasSlksLama = slksLamaTingkat === 'X' || slksLamaTingkat === 'XX';
+  const hasAnyKeppresInput =
+    (Boolean(slksLamaNoKeppres.trim()) && slksLamaNoKeppres.trim() !== '-') ||
+    Boolean(slksLamaTglKeppres.trim());
+  const isSlksLamaConsistent = hasSlksLama
+    ? Boolean(slksLamaNoKeppres.trim() && slksLamaNoKeppres.trim() !== '-') &&
+      Boolean(slksLamaTglKeppres.trim())
+    : !hasAnyKeppresInput;
 
   const isEditingExisting = Boolean(
     selectedUsulanForEdit && usulanList.some((u) => u.id === selectedUsulanForEdit.id)
@@ -472,9 +494,7 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
     Boolean(jabatan.trim()) &&
     Boolean(unitKerja.trim()) &&
     Boolean(tmtCpns) &&
-    (!hasSlksLama ||
-      (Boolean(slksLamaNoKeppres.trim() && slksLamaNoKeppres.trim() !== '-') &&
-        Boolean(slksLamaTglKeppres.trim())));
+    isSlksLamaConsistent;
 
   const keppresMatches = keppresHistory
     .filter((item) => {
@@ -494,6 +514,8 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
     if (exact && exact.tglKeppres) {
       setSlksLamaTglKeppres(exact.tglKeppres);
       clearFieldError('slksLamaTglKeppres');
+    } else if ((!val.trim() || val.trim() === '-') && !slksLamaTglKeppres.trim()) {
+      clearFieldError('slksLamaTingkat');
     }
   };
 
@@ -925,8 +947,14 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
                   SLKS Sebelumnya <span className="text-orange-600">*</span>
                 </h2>
               </div>
-              <span className="text-[11px] font-semibold text-orange-600">
-                {hasSlksLama
+              <span
+                className={`text-[11px] font-semibold ${
+                  !hasSlksLama && hasAnyKeppresInput ? 'text-rose-600' : 'text-orange-600'
+                }`}
+              >
+                {!hasSlksLama && hasAnyKeppresInput
+                  ? 'Pilih Tingkat SLKS (10 / 20 Thn) karena Keppres diisi!'
+                  : hasSlksLama
                   ? 'No. & Tgl Keppres wajib diisi'
                   : 'Pilih Belum Ada jika usulan 10 Thn'}
               </span>
@@ -944,6 +972,7 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
                   value={slksLamaTingkat}
                   onChange={(e) => {
                     setSlksLamaTingkat(e.target.value as TingkatSLKS | '');
+                    clearFieldError('slksLamaTingkat');
                     clearFieldError('slksLamaNoKeppres');
                     clearFieldError('slksLamaTglKeppres');
                   }}
@@ -1014,8 +1043,12 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
                   type="date"
                   value={slksLamaTglKeppres}
                   onChange={(e) => {
-                    setSlksLamaTglKeppres(e.target.value);
+                    const nextTgl = e.target.value;
+                    setSlksLamaTglKeppres(nextTgl);
                     clearFieldError('slksLamaTglKeppres');
+                    if (!nextTgl.trim() && (!slksLamaNoKeppres.trim() || slksLamaNoKeppres.trim() === '-')) {
+                      clearFieldError('slksLamaTingkat');
+                    }
                   }}
                   className={inputClass('slksLamaTglKeppres', 'px-3 py-2 font-mono text-stone-800', hasSlksLama)}
                 />
