@@ -1,5 +1,5 @@
 /**
- * Kamus singkatan baku yang tetap menggunakan huruf kapital seluruhnya (tidak Capital Each Word)
+ * Kamus singkatan baku yang selalu ditampilkan huruf kapital seluruhnya
  * pada Jabatan dan Unit Kerja.
  */
 const UPPERCASE_ACRONYMS = new Set([
@@ -25,34 +25,126 @@ const UPPERCASE_ACRONYMS = new Set([
   'RA',
   'MI',
   'MIN',
-  'MTS',
-  'MTSN',
   'MA',
   'MAN',
   'UPT',
   'UPTD',
   'RSUD',
   'RSU',
+  'RS',
   'PKM',
   'BKD',
   'BKPSDM',
   'BPKAD',
   'BAPPEDA',
+  'BAPPELITBANGDA',
   'BPBD',
   'DPRD',
+  'DPR',
+  'MPR',
   'SETDA',
   'SETWAN',
   'OPD',
+  'SKPD',
+  'UKPD',
   'ASN',
   'PNS',
   'CPNS',
   'PPPK',
   'P3K',
+  'THL',
+  'PTT',
+  'TKS',
   'SDM',
   'TU',
   'IT',
   'TIK',
   'KUA',
+  'KUB',
+  'UKM',
+  'UMKM',
+  'IKM',
+  'BUMN',
+  'BUMD',
+  'KUD',
+  'PKK',
+  'LPM',
+  'LPMD',
+  'BPD',
+  'RT',
+  'RW',
+  'PKH',
+  'BLT',
+  'KKN',
+  'DPMPTSP',
+  'DISDUKCAPIL',
+  'DINDUKCAPIL',
+  'DUKCAPIL',
+  'DISKOMINFO',
+  'BAPENDA',
+  'BPPRD',
+  'DISPERINDAG',
+  'DISPERINDAGKOP',
+  'DISPORA',
+  'DISPARPORA',
+  'DINKES',
+  'DISHUB',
+  'DISNAKER',
+  'DINSOS',
+  'DISDIK',
+  'DISDIKBUD',
+  'PUPR',
+  'SATPOL',
+  'KESBANGPOL',
+  'BPJS',
+  'KIS',
+  'KIP',
+  'BKKBN',
+  'KPU',
+  'BAWASLU',
+  'PMI',
+  'PGRI',
+  'KORPRI',
+  'LPSE',
+  'SPBE',
+  'SAKIP',
+  'LAKIP',
+  'APBD',
+  'APBN',
+  'DPA',
+  'RKA',
+  'SPM',
+  'PPK',
+  'KPA',
+  'PPTK',
+  'PLT',
+  'PLH',
+  'PJ',
+  'PJS',
+  'TNI',
+  'POLRI',
+  'POLRES',
+  'POLSEK',
+  'KODIM',
+  'KORAMIL',
+  'BNN',
+  'BMKG',
+  'LKPP',
+  'BKN',
+  'KEMENAG',
+  'KEMENDAGRI',
+  'KEMENDIKBUD',
+  'KEMENKES',
+  'KEMENSOS',
+  'SIMDA',
+  'SIPD',
+  'SIASN',
+  'MYASN',
+  'SLKS',
+  'TPQ',
+  'MTQ',
+  'STQ',
+  'LPTQ',
   'I',
   'II',
   'III',
@@ -63,16 +155,162 @@ const UPPERCASE_ACRONYMS = new Set([
   'VIII',
   'IX',
   'X',
+  'XI',
+  'XII',
 ]);
 
 const MIXED_CASE_WORDS: Record<string, string> = {
   mts: 'MTs',
   mtsn: 'MTsN',
+  bumdes: 'BUMDes',
 };
+
+const VALID_2_LETTER_WORDS = new Set(['di', 'ke']);
+
+const VALID_2_CONSONANT_ONSETS = new Set([
+  'pr',
+  'tr',
+  'kr',
+  'br',
+  'dr',
+  'gr',
+  'fr',
+  'pl',
+  'kl',
+  'bl',
+  'gl',
+  'fl',
+  'sl',
+  'sp',
+  'st',
+  'sk',
+  'sw',
+  'sy',
+  'kh',
+  'ny',
+  'ng',
+  'ps',
+  'dw',
+  'kw',
+  'sh',
+  'th',
+]);
+
+const VALID_3_CONSONANT_ONSETS = new Set(['str', 'skr', 'spr']);
+
+const VALID_2_CONSONANT_ENDINGS = new Set([
+  'ng',
+  'ny',
+  'kh',
+  'sy',
+  'ks',
+  'ns',
+  'rt',
+  'rd',
+  'rm',
+  'st',
+  'lf',
+  'lm',
+  'rk',
+  'nk',
+]);
+
+const VALID_3_PLUS_CONSONANT_CLUSTERS = [
+  'nstr',
+  'kstr',
+  'ngk',
+  'ngg',
+  'ngr',
+  'ngl',
+  'ngs',
+  'ngb',
+  'ngp',
+  'ngd',
+  'ngt',
+  'ngj',
+  'ngw',
+  'ngm',
+  'ngn',
+  'mpk',
+  'mpl',
+  'mpr',
+  'mps',
+  'mbk',
+  'mbr',
+  'mbl',
+  'ntr',
+  'ndr',
+  'ndl',
+  'nst',
+  'nkr',
+  'skr',
+  'str',
+  'spr',
+  'spl',
+  'rkh',
+  'khs',
+  'rpr',
+  'rtr',
+  'rst',
+  'ksp',
+  'kspl',
+  'ktr',
+  'nsf',
+  'nsm',
+  'nsp',
+  'nsl',
+  'nfr',
+  'mpt',
+];
+
+/**
+ * Mengecek apakah sebuah kata tampak seperti kata Bahasa Indonesia yang bermakna
+ * (bukan singkatan / kode tanpa vokal / gugus konsonan singkatan seperti UKM, OPD, BKD, P3K).
+ */
+function isMeaningfulIndonesianWord(core: string): boolean {
+  const lower = core.toLowerCase();
+
+  if (/\d/.test(lower)) return false;
+  if (!/[aiueo]/.test(lower) || !/[bcdfghjklmnpqrstvwxyz]/.test(lower)) return false;
+
+  if (lower.length <= 2) {
+    return VALID_2_LETTER_WORDS.has(lower);
+  }
+
+  // Cek awal kata dengan 2 atau 3 konsonan berurutan
+  const startConsonantMatch = lower.match(/^([bcdfghjklmnpqrstvwxyz]+)/);
+  if (startConsonantMatch) {
+    const onset = startConsonantMatch[1];
+    if (onset.length === 2 && !VALID_2_CONSONANT_ONSETS.has(onset)) return false;
+    if (onset.length === 3 && !VALID_3_CONSONANT_ONSETS.has(onset)) return false;
+    if (onset.length > 3) return false;
+  }
+
+  // Cek akhir kata dengan 2+ konsonan berurutan
+  const endConsonantMatch = lower.match(/([bcdfghjklmnpqrstvwxyz]+)$/);
+  if (endConsonantMatch) {
+    const coda = endConsonantMatch[1];
+    if (coda.length === 2 && !VALID_2_CONSONANT_ENDINGS.has(coda)) return false;
+    if (coda.length >= 3) return false;
+  }
+
+  // Cek gugus konsonan tengah kata yang panjang (>= 3 konsonan berurutan)
+  const clusters = lower.match(/[bcdfghjklmnpqrstvwxyz]{3,}/g);
+  if (clusters) {
+    for (const cluster of clusters) {
+      if (!VALID_3_PLUS_CONSONANT_CLUSTERS.includes(cluster)) {
+        return false;
+      }
+    }
+  }
+
+  return true;
+}
 
 /**
  * Membersihkan koma dan spasi berlebih serta menerapkan Capital Each Word
- * pada Jabatan dan Unit Kerja, sambil menjaga singkatan seperti TK, SD, SMP tetap kapital.
+ * hanya pada kata yang bermakna. Singkatan (seperti TK, SD, SMP, UKM) atau
+ * kata yang sengaja diketik huruf besar seluruhnya tidak diubah menjadi huruf kecil.
  */
 export function formatJabatanAtauUnitKerja(input: string): string {
   if (!input) return '';
@@ -80,6 +318,8 @@ export function formatJabatanAtauUnitKerja(input: string): string {
   // Hapus semua koma dan baris baru, ubah spasi berlebih menjadi satu spasi
   const cleaned = input.replace(/[,\r\n]+/g, ' ').replace(/\s+/g, ' ').trim();
   if (!cleaned) return '';
+
+  const hasAnyLowercase = /[a-z]/.test(cleaned);
 
   return cleaned
     .split(' ')
@@ -98,8 +338,20 @@ export function formatJabatanAtauUnitKerja(input: string): string {
           if (MIXED_CASE_WORDS[lower]) {
             return `${prefix}${MIXED_CASE_WORDS[lower]}${suffix}`;
           }
+
           if (UPPERCASE_ACRONYMS.has(upper)) {
             return `${prefix}${upper}${suffix}`;
+          }
+
+          // Jika input memakai huruf campuran dan kata ini diketik KAPITAL semua oleh pengguna,
+          // pertahankan sebagai singkatan/akronim pilihan pengguna (jangan diubah kembali).
+          if (hasAnyLowercase && core === upper && /[A-Z]/.test(core)) {
+            return part;
+          }
+
+          // Jika bukan kata bermakna (misalnya singkatan/kode tak dikenal), jangan ubah
+          if (!isMeaningfulIndonesianWord(core)) {
+            return part;
           }
 
           const titled = lower.charAt(0).toUpperCase() + lower.slice(1);
@@ -129,14 +381,22 @@ const BACK_TITLES: Record<string, string> = {
   sstp: 'S.STP.',
   's.sos': 'S.Sos.',
   ssos: 'S.Sos.',
+  's.sos.i': 'S.Sos.I.',
+  ssosi: 'S.Sos.I.',
   's.pd': 'S.Pd.',
   spd: 'S.Pd.',
+  's.pd.i': 'S.Pd.I.',
+  spdi: 'S.Pd.I.',
   's.kom': 'S.Kom.',
   skom: 'S.Kom.',
   's.e': 'S.E.',
   se: 'S.E.',
+  's.e.i': 'S.E.I.',
+  sei: 'S.E.I.',
   's.h': 'S.H.',
   sh: 'S.H.',
+  's.h.i': 'S.H.I.',
+  shi: 'S.H.I.',
   's.ip': 'S.IP.',
   sip: 'S.IP.',
   's.ap': 'S.AP.',
@@ -170,12 +430,16 @@ const BACK_TITLES: Record<string, string> = {
   msi: 'M.Si.',
   'm.pd': 'M.Pd.',
   mpd: 'M.Pd.',
+  'm.pd.i': 'M.Pd.I.',
+  mpdi: 'M.Pd.I.',
   'm.ap': 'M.AP.',
   map: 'M.AP.',
   'm.m': 'M.M.',
   mm: 'M.M.',
   'm.h': 'M.H.',
   mh: 'M.H.',
+  'm.h.i': 'M.H.I.',
+  mhi: 'M.H.I.',
   'm.eng': 'M.Eng.',
   'm.kes': 'M.Kes.',
   mkes: 'M.Kes.',
@@ -189,6 +453,12 @@ const BACK_TITLES: Record<string, string> = {
   'm.t': 'M.T.',
   'm.kn': 'M.Kn.',
   'm.psi': 'M.Psi.',
+  'm.k.m': 'M.K.M.',
+  mkm: 'M.K.M.',
+  'm.p.h': 'M.P.H.',
+  mph: 'M.P.H.',
+  'm.a.r.s': 'M.A.R.S.',
+  mars: 'M.A.R.S.',
   'm.clin.pharm': 'M.Clin.Pharm.',
   'a.md': 'A.Md.',
   amd: 'A.Md.',
@@ -302,6 +572,9 @@ export function formatNamaDanGelar(input: string): string {
                 )
                 .join('.') + '.'
             );
+          }
+          if (w === w.toUpperCase() && /[A-Z]/.test(w) && w.length <= 5) {
+            return w;
           }
           return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
         })
