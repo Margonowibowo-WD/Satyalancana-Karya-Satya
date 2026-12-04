@@ -811,7 +811,7 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
                   <span>
                     Nama Lengkap (dengan Gelar) <span className="text-orange-600">*</span>
                   </span>
-                  <span className="text-[10px] font-semibold text-orange-600">Wajib · Auto Capital Each Word</span>
+                  <span className="text-[10px] font-semibold text-orange-600">Wajib · Nama Auto Kapital, Gelar Fleksibel</span>
                 </label>
                 <input
                   type="text"

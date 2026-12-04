@@ -478,8 +478,11 @@ const BACK_TITLES: Record<string, string> = {
 };
 
 /**
- * Merapikan penulisan Nama Lengkap & Gelar (Capital Each Word,
- * tanda koma/titik rapi, serta pembakuan gelar depan dan gelar belakang).
+ * Merapikan penulisan Nama Lengkap & Gelar:
+ * - Nama utama selalu Auto Capital Each Word.
+ * - Gelar depan & gelar belakang dirapikan otomatis bila belum diformat
+ *   (huruf kecil semua / huruf kapital semua secara keseluruhan), namun tetap
+ *   fleksibel dan TIDAK menimpa penulisan gelar yang diedit manual oleh pengguna.
  */
 export function formatNamaDanGelar(input: string): string {
   if (!input) return '';
@@ -494,6 +497,9 @@ export function formatNamaDanGelar(input: string): string {
 
   if (!cleaned) return '';
 
+  const hasComma = cleaned.includes(',');
+  const hasAnyLowercase = /[a-z]/.test(cleaned);
+
   const segments = cleaned
     .split(',')
     .map((s) => s.trim())
@@ -504,14 +510,20 @@ export function formatNamaDanGelar(input: string): string {
   const firstTokens = segments[0].split(/\s+/);
   const autoDetectedBackTitles: string[] = [];
 
-  while (firstTokens.length > 1) {
-    const lastRaw = firstTokens[firstTokens.length - 1];
-    const lastKey = lastRaw.replace(/\.+$/, '').toLowerCase();
-    if (BACK_TITLES[lastKey]) {
-      autoDetectedBackTitles.unshift(BACK_TITLES[lastKey]);
-      firstTokens.pop();
-    } else {
-      break;
+  // Hanya deteksi otomatis gelar belakang tanpa koma jika pengguna belum mengetik koma
+  // dan token terakhir memang murni lowercase atau seluruh teks huruf kapital semua
+  if (!hasComma) {
+    while (firstTokens.length > 1) {
+      const lastRaw = firstTokens[firstTokens.length - 1];
+      const lastKey = lastRaw.replace(/\.+$/, '').toLowerCase();
+      const isUnformattedBackTitle =
+        lastRaw === lastRaw.toLowerCase() || !hasAnyLowercase;
+      if (BACK_TITLES[lastKey] && isUnformattedBackTitle) {
+        autoDetectedBackTitles.unshift(BACK_TITLES[lastKey]);
+        firstTokens.pop();
+      } else {
+        break;
+      }
     }
   }
 
@@ -519,11 +531,28 @@ export function formatNamaDanGelar(input: string): string {
     const stripDot = tok.replace(/\.+$/, '');
     const lower = stripDot.toLowerCase();
 
-    if (lower === 'dr' && index === 0) {
-      return tok === 'dr.' || tok === 'dr' ? 'dr.' : 'Dr.';
-    }
-    if (FRONT_TITLES[lower]) {
-      return FRONT_TITLES[lower];
+    const isFrontTitleCandidate =
+      lower === 'dr' || Boolean(FRONT_TITLES[lower]);
+
+    if (isFrontTitleCandidate) {
+      // Jika pengguna sudah mengedit gelar depan secara manual (ada campuran huruf besar/kecil di keseluruhan teks
+      // dan token gelar depan bukan seluruhnya huruf kapital kecuali singkatan baku seperti KH), pertahankan editan pengguna
+      const isAllLower = tok === tok.toLowerCase();
+      const isWholeInputAllCaps = !hasAnyLowercase;
+
+      if (lower === 'dr' && index === 0) {
+        if (!isAllLower && !isWholeInputAllCaps) {
+          return tok;
+        }
+        return tok === 'dr.' || tok === 'dr' ? 'dr.' : 'Dr.';
+      }
+
+      if (FRONT_TITLES[lower]) {
+        if (!isAllLower && !isWholeInputAllCaps) {
+          return tok;
+        }
+        return FRONT_TITLES[lower];
+      }
     }
 
     if (/^[a-zA-Z]\.$/.test(tok)) {
@@ -553,9 +582,19 @@ export function formatNamaDanGelar(input: string): string {
     );
   });
 
-  const rawBackSegments = [...autoDetectedBackTitles, ...segments.slice(1)];
-  const formattedBackSegments = rawBackSegments
-    .map((seg) => {
+  const manualBackSegments = segments.slice(1).map((seg) => {
+    const segHasUpper = /[A-Z]/.test(seg);
+    const segHasLower = /[a-z]/.test(seg);
+
+    // Jika teks memiliki huruf kecil (artinya bukan raw all-caps dump) dan segmen gelar sudah punya huruf kapital,
+    // pertahankan persis sesuai editan manual pengguna!
+    if (hasAnyLowercase && segHasUpper) {
+      return seg;
+    }
+
+    // Jika segmen gelar seluruhnya huruf kecil atau seluruh input adalah huruf kapital semua (misal impor CSV),
+    // bantu rapikan gelar secara otomatis.
+    if (!segHasUpper || (!hasAnyLowercase && !segHasLower)) {
       const words = seg.split(/\s+/).filter(Boolean);
       return words
         .map((w) => {
@@ -579,11 +618,15 @@ export function formatNamaDanGelar(input: string): string {
           return w.charAt(0).toUpperCase() + w.slice(1).toLowerCase();
         })
         .join(' ');
-    })
-    .filter(Boolean);
+    }
+
+    return seg;
+  });
+
+  const finalBackSegments = [...autoDetectedBackTitles, ...manualBackSegments].filter(Boolean);
 
   const mainName = formattedNameTokens.join(' ').replace(/\s+/g, ' ').trim();
-  if (formattedBackSegments.length === 0) return mainName;
+  if (finalBackSegments.length === 0) return mainName;
 
-  return `${mainName}, ${formattedBackSegments.join(', ')}`;
+  return `${mainName}, ${finalBackSegments.join(', ')}`;
 }
