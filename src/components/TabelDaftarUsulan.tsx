@@ -513,88 +513,124 @@ export const TabelDaftarUsulan: React.FC<TabelDaftarUsulanProps> = ({
         </div>
       </div>
 
-      {/* Modal Detail Pegawai */}
-      {detailModalUsulan && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/40 backdrop-blur-xs">
-          <div className="bg-white rounded-xl max-w-xl w-full p-5 space-y-4 shadow-xl border border-stone-200 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-start justify-between border-b border-stone-100 pb-3">
-              <div>
-                <h2 className="text-lg font-bold text-stone-900">
-                  {formatNamaDanGelar(detailModalUsulan.pegawai.nama)}
-                </h2>
-                <p className="text-xs font-mono text-stone-500 mt-0.5 tabular-nums">
-                  NIP: {detailModalUsulan.pegawai.nip}
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDetailModalUsulan(null)}
-                className="text-stone-400 hover:text-stone-700 text-sm font-bold p-1 cursor-pointer"
-              >
-                ✕
-              </button>
-            </div>
+      {/* Modal Detail Pegawai & Pratinjau 10 Kolom BKN */}
+      {detailModalUsulan && (() => {
+        const bknRow = prepareBKNRows([detailModalUsulan], pengaturan)[0];
+        const rowOrder =
+          filteredList.findIndex((u) => u.id === detailModalUsulan.id) + 1 || 1;
+        const bknColumns: { no: number; label: string; value: string; mono?: boolean; span2?: boolean }[] = [
+          { no: 1, label: 'No', value: String(rowOrder), mono: true },
+          { no: 2, label: 'NIP', value: bknRow.nip, mono: true },
+          { no: 3, label: 'Nama', value: bknRow.nama, span2: true },
+          { no: 4, label: 'Pangkat', value: bknRow.pangkat },
+          { no: 5, label: 'Jabatan (Lengkap BKN)', value: bknRow.jabatan, span2: true },
+          { no: 6, label: 'SlksLama', value: bknRow.slksLama, mono: true },
+          { no: 7, label: 'NoKeppres', value: bknRow.noKeppres, mono: true },
+          { no: 8, label: 'TglKeppres', value: bknRow.tglKeppres, mono: true },
+          { no: 9, label: 'SlksUsul', value: bknRow.slksUsul, mono: true },
+          { no: 10, label: 'KdWil', value: bknRow.kdWil, mono: true },
+        ];
 
-            <div className="grid grid-cols-2 gap-3 text-xs">
-              <div className="p-3 bg-stone-50 rounded-lg space-y-0.5">
-                <span className="text-stone-500">Pangkat</span>
-                <p className="font-bold text-stone-900">
-                  {getPangkatName(
-                    detailModalUsulan.pegawai.kdPangkat,
-                    detailModalUsulan.pegawai.namaPangkat
-                  )}
-                </p>
-              </div>
-              <div className="p-3 bg-stone-50 rounded-lg space-y-0.5">
-                <span className="text-stone-500">Masa Kerja</span>
-                <p className="font-bold text-stone-900 font-mono tabular-nums">
-                  {detailModalUsulan.mkPnsTahun} Tahun {detailModalUsulan.mkPnsBulan} Bulan
-                </p>
-              </div>
-              <div className="col-span-2 p-3 bg-stone-50 rounded-lg space-y-0.5">
-                <span className="text-stone-500">Jabatan Lengkap</span>
-                <p className="font-bold text-stone-900 leading-relaxed">
-                  {formatJabatanLengkapBKN(
-                    detailModalUsulan.pegawai.jabatan,
-                    detailModalUsulan.pegawai.unitKerja,
-                    pengaturan?.kabKota || detailModalUsulan.pegawai.kabKota,
-                    pengaturan?.provinsi || detailModalUsulan.pegawai.provinsi
-                  )}
-                </p>
-              </div>
-            </div>
-
+        return (
+          <div
+            className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-stone-900/45 backdrop-blur-xs"
+            onClick={() => setDetailModalUsulan(null)}
+          >
             <div
-              className={`p-3 rounded-lg border text-xs flex items-start gap-2 ${
-                detailModalUsulan.statusKelayakan === 'MS'
-                  ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                  : 'bg-rose-50 border-rose-200 text-rose-900'
-              }`}
+              className="bg-white rounded-2xl max-w-2xl w-full p-5 space-y-4 shadow-2xl border border-stone-200 max-h-[90vh] overflow-y-auto"
+              onClick={(e) => e.stopPropagation()}
             >
-              {detailModalUsulan.statusKelayakan === 'MS' ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-              ) : (
-                <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-              )}
-              <span>
-                {detailModalUsulan.statusKelayakan === 'MS'
-                  ? 'Memenuhi syarat pengusulan sesuai masa kerja dan catatan integritas.'
-                  : detailModalUsulan.keteranganTms || 'Belum memenuhi syarat.'}
-              </span>
-            </div>
+              <div className="flex items-start justify-between border-b border-stone-100 pb-3 gap-3">
+                <div>
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-orange-600 block">
+                    Pratinjau Data 10 Kolom BKN
+                  </span>
+                  <h2 className="text-lg font-extrabold text-stone-900 mt-0.5">
+                    {bknRow.nama}
+                  </h2>
+                  <p className="text-xs font-mono text-stone-500 mt-0.5 tabular-nums">
+                    NIP: {bknRow.nip} · Masa Kerja {detailModalUsulan.mkPnsTahun} Thn{' '}
+                    {detailModalUsulan.mkPnsBulan} Bln
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDetailModalUsulan(null)}
+                  className="text-stone-400 hover:text-stone-700 text-sm font-bold p-1 cursor-pointer"
+                  aria-label="Tutup detail"
+                >
+                  ✕
+                </button>
+              </div>
 
-            <div className="flex justify-end pt-1">
-              <button
-                type="button"
-                onClick={() => setDetailModalUsulan(null)}
-                className="px-4 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold rounded-lg text-xs cursor-pointer"
+              {/* Tabel 10 Kolom BKN */}
+              <div className="border border-stone-200 rounded-xl overflow-hidden divide-y divide-stone-100 text-xs">
+                {bknColumns.map((col) => (
+                  <div
+                    key={col.no}
+                    className="grid grid-cols-12 items-start bg-white hover:bg-orange-50/30 transition-colors"
+                  >
+                    <div className="col-span-4 sm:col-span-4 px-3 py-2.5 bg-stone-50/80 border-r border-stone-100 font-semibold text-stone-600 flex items-center gap-2">
+                      <span className="inline-flex items-center justify-center w-5 h-5 rounded bg-orange-100 text-orange-700 font-mono text-[10px] font-bold shrink-0">
+                        {col.no}
+                      </span>
+                      <span className="truncate">{col.label}</span>
+                    </div>
+                    <div
+                      className={`col-span-8 sm:col-span-8 px-3.5 py-2.5 font-bold text-stone-900 break-words leading-relaxed ${
+                        col.mono ? 'font-mono tabular-nums' : ''
+                      }`}
+                    >
+                      {col.value || '-'}
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div
+                className={`p-3 rounded-xl border text-xs flex items-start gap-2 ${
+                  detailModalUsulan.statusKelayakan === 'MS'
+                    ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                    : 'bg-rose-50 border-rose-200 text-rose-900'
+                }`}
               >
-                Tutup
-              </button>
+                {detailModalUsulan.statusKelayakan === 'MS' ? (
+                  <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
+                ) : (
+                  <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                )}
+                <span className="font-semibold">
+                  {detailModalUsulan.statusKelayakan === 'MS'
+                    ? 'Memenuhi Syarat (MS) — Data siap diekspor ke format 10 kolom BKN.'
+                    : detailModalUsulan.keteranganTms || 'Belum memenuhi syarat.'}
+                </span>
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const target = detailModalUsulan;
+                    setDetailModalUsulan(null);
+                    onEditUsulan(target);
+                  }}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 bg-orange-600 hover:bg-orange-700 text-white font-bold rounded-lg text-xs cursor-pointer transition-colors"
+                >
+                  <Edit className="w-3.5 h-3.5" />
+                  <span>Edit Data Ini</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDetailModalUsulan(null)}
+                  className="px-4 py-2 bg-stone-100 hover:bg-stone-200 text-stone-700 font-semibold rounded-lg text-xs cursor-pointer transition-colors"
+                >
+                  Tutup
+                </button>
+              </div>
             </div>
           </div>
-        </div>
-      )}
+        );
+      })()}
     </div>
   );
 };
