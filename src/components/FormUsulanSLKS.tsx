@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Pegawai, UsulanSLKS, TingkatSLKS, StatusKelayakan, PengaturanInstansi } from '../types/slks';
-import { DAFTAR_PANGKAT_GOLONGAN, DAFTAR_BULAN } from '../data/pangkatData';
+import { DAFTAR_PANGKAT_GOLONGAN, DAFTAR_BULAN, resolvePangkat } from '../data/pangkatData';
 import { parseNIP, hitungMasaKerja, evaluasiKelayakanSLKS } from '../utils/nipParser';
 import { formatNamaDanGelar, formatJabatanAtauUnitKerja } from '../utils/textFormatter';
 import { sendUsulanToGoogleAppsScript, isGoogleSheetConfigured } from '../utils/googleSheetsSync';
@@ -135,7 +135,7 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
       setNip(p.nip);
       setSearchNip(p.nip);
       setNama(formatNamaDanGelar(p.nama));
-      setKdPangkat(p.kdPangkat || 'III/a');
+      setKdPangkat(resolvePangkat(p.kdPangkat || p.namaPangkat).kode);
       setJabatan(formatJabatanAtauUnitKerja(p.jabatan || ''));
       setUnitKerja(formatJabatanAtauUnitKerja(p.unitKerja || ''));
       setJenisKelamin(p.jenisKelamin || 'Laki-laki');
@@ -237,7 +237,7 @@ export const FormUsulanSLKS: React.FC<FormUsulanSLKSProps> = ({
     setNip(p.nip);
     setSearchNip(p.nip);
     setNama(formatNamaDanGelar(p.nama));
-    setKdPangkat(p.kdPangkat);
+    setKdPangkat(resolvePangkat(p.kdPangkat || p.namaPangkat).kode);
     setJabatan(formatJabatanAtauUnitKerja(p.jabatan));
     setUnitKerja(formatJabatanAtauUnitKerja(p.unitKerja));
     setJenisKelamin(p.jenisKelamin);

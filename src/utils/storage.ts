@@ -1,6 +1,7 @@
 import { Pegawai, UsulanSLKS, PengaturanInstansi } from '../types/slks';
 import { SAMPLE_PEGAWAI, INITIAL_USULAN } from '../data/samplePegawai';
 import { DEFAULT_PENGATURAN_INSTANSI } from '../data/wilayahIndonesia';
+import { resolvePangkat } from '../data/pangkatData';
 
 const STORAGE_KEYS = {
   PEGAWAI: 'si_slks_pegawai_v1',
@@ -52,26 +53,40 @@ export function deletePegawai(nip: string): Pegawai[] {
   return updated;
 }
 
-export function getPangkatRank(kdPangkat?: string): number {
-  if (!kdPangkat) return 0;
-  const weights: Record<string, number> = {
-    'IV/e': 17, 'IV/d': 16, 'IV/c': 15, 'IV/b': 14, 'IV/a': 13,
-    'III/d': 12, 'III/c': 11, 'III/b': 10, 'III/a': 9,
-    'II/d': 8, 'II/c': 7, 'II/b': 6, 'II/a': 5,
-    'I/d': 4, 'I/c': 3, 'I/b': 2, 'I/a': 1,
+const PANGKAT_WEIGHTS: Record<string, number> = {
+  'IV/E': 17, 'IV/D': 16, 'IV/C': 15, 'IV/B': 14, 'IV/A': 13,
+  'III/D': 12, 'III/C': 11, 'III/B': 10, 'III/A': 9,
+  'II/D': 8, 'II/C': 7, 'II/B': 6, 'II/A': 5,
+  'I/D': 4, 'I/C': 3, 'I/B': 2, 'I/A': 1,
+};
+
+export function getPangkatRank(kdPangkat?: string, namaPangkat?: string): number {
+  const tryResolveWeight = (raw?: string): number => {
+    if (!raw || !raw.trim()) return 0;
+    const clean = raw
+      .trim()
+      .toUpperCase()
+      .replace(/\s+/g, '')
+      .replace(/\./g, '/')
+      .replace(/^GOL\/?/, '');
+    if (PANGKAT_WEIGHTS[clean]) return PANGKAT_WEIGHTS[clean];
+
+    const resolved = resolvePangkat(raw);
+    const resolvedUpper = resolved.kode.trim().toUpperCase();
+    return PANGKAT_WEIGHTS[resolvedUpper] || 0;
   };
-  const clean = kdPangkat.trim().toUpperCase().replace(/\./g, '/');
-  if (weights[clean]) return weights[clean];
-  for (const k of Object.keys(weights)) {
-    if (clean.includes(k)) return weights[k];
-  }
-  return 0;
+
+  const rankFromCode = tryResolveWeight(kdPangkat);
+  if (rankFromCode > 0) return rankFromCode;
+
+  return tryResolveWeight(namaPangkat);
 }
 
 export function getSlksRank(tingkat?: string): number {
-  if (tingkat === 'XXX') return 3;
-  if (tingkat === 'XX') return 2;
-  if (tingkat === 'X') return 1;
+  const clean = (tingkat || '').trim().toUpperCase();
+  if (clean === 'XXX') return 3;
+  if (clean === 'XX') return 2;
+  if (clean === 'X') return 1;
   return 0;
 }
 
@@ -80,14 +95,15 @@ export function getSlksRank(tingkat?: string): number {
  * 1. Usulan SLKS paling atas: 30 > 20 > 10 (XXX > XX > X)
  * 2. Pangkat tertinggi > terendah (IV/e s.d I/a)
  * 3. Umur dilihat dari NIP (tertua > termuda)
+ * 4. Abjad nama (A-Z)
  */
 export function sortUsulanList(list: UsulanSLKS[]): UsulanSLKS[] {
   return [...list].sort((a, b) => {
     const slksDiff = getSlksRank(b.slksUsul) - getSlksRank(a.slksUsul);
     if (slksDiff !== 0) return slksDiff;
 
-    const rankA = getPangkatRank(a.pegawai.kdPangkat);
-    const rankB = getPangkatRank(b.pegawai.kdPangkat);
+    const rankA = getPangkatRank(a.pegawai.kdPangkat, a.pegawai.namaPangkat);
+    const rankB = getPangkatRank(b.pegawai.kdPangkat, b.pegawai.namaPangkat);
     if (rankB !== rankA) return rankB - rankA;
 
     const birthA = a.pegawai.nip ? a.pegawai.nip.replace(/\D/g, '').slice(0, 8) : '99999999';

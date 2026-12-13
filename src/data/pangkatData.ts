@@ -63,14 +63,22 @@ export function resolvePangkat(input?: string): { kode: string; nama: string } {
     .replace(/^GOL\.?/, '');
 
   const byCode = DAFTAR_PANGKAT_GOLONGAN.find(
-    (p) => p.kode === normalizedCode || p.kode.toLowerCase() === lower
+    (p) => p.kode.toUpperCase() === normalizedCode || p.kode.toLowerCase() === lower
   );
   if (byCode) return { kode: byCode.kode, nama: byCode.nama };
 
-  // 3. Cek variasi penulisan seperti "iiia", "ivb", "iiid"
+  // 3. Cek variasi penulisan seperti "iiia", "ivb", "iiid", "4/a", "3d"
   const romanMatch = lower.match(/(iv|iii|ii|i)\s*[\/\-\.]?\s*([a-e])/i);
   if (romanMatch) {
     const formattedCode = `${romanMatch[1].toUpperCase()}/${romanMatch[2].toLowerCase()}`;
+    const matched = DAFTAR_PANGKAT_GOLONGAN.find((p) => p.kode === formattedCode);
+    if (matched) return { kode: matched.kode, nama: matched.nama };
+  }
+
+  const numericMatch = lower.match(/\b([1-4])\s*[\/\-\.]?\s*([a-e])\b/i);
+  if (numericMatch) {
+    const romanMap: Record<string, string> = { '1': 'I', '2': 'II', '3': 'III', '4': 'IV' };
+    const formattedCode = `${romanMap[numericMatch[1]]}/${numericMatch[2].toLowerCase()}`;
     const matched = DAFTAR_PANGKAT_GOLONGAN.find((p) => p.kode === formattedCode);
     if (matched) return { kode: matched.kode, nama: matched.nama };
   }
