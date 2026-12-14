@@ -19,7 +19,10 @@ export function getPegawaiList(): Pegawai[] {
       localStorage.setItem(STORAGE_KEYS.PEGAWAI, JSON.stringify(SAMPLE_PEGAWAI));
       return SAMPLE_PEGAWAI;
     }
-    return JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed)
+      ? parsed.filter((p): p is Pegawai => Boolean(p && typeof p === 'object' && p.nip))
+      : SAMPLE_PEGAWAI;
   } catch (err) {
     console.error('Error loading pegawai:', err);
     return SAMPLE_PEGAWAI;
@@ -41,7 +44,9 @@ export function savePegawai(pegawai: Pegawai): Pegawai[] {
 }
 
 export function replacePegawaiList(incoming: Pegawai[]): { total: number } {
-  const validList = incoming.filter((p) => p.nip && p.nip.length >= 18);
+  const validList = Array.isArray(incoming)
+    ? incoming.filter((p) => p && typeof p === 'object' && p.nip && String(p.nip).length >= 18)
+    : [];
   localStorage.setItem(STORAGE_KEYS.PEGAWAI, JSON.stringify(validList));
   return { total: validList.length };
 }
@@ -61,18 +66,20 @@ const PANGKAT_WEIGHTS: Record<string, number> = {
 };
 
 export function getPangkatRank(kdPangkat?: string, namaPangkat?: string): number {
-  const tryResolveWeight = (raw?: string): number => {
-    if (!raw || !raw.trim()) return 0;
-    const clean = raw
-      .trim()
+  const tryResolveWeight = (raw?: unknown): number => {
+    if (raw === null || raw === undefined || raw === '') return 0;
+    const str = String(raw).trim();
+    if (!str) return 0;
+
+    const clean = str
       .toUpperCase()
       .replace(/\s+/g, '')
       .replace(/\./g, '/')
       .replace(/^GOL\/?/, '');
     if (PANGKAT_WEIGHTS[clean]) return PANGKAT_WEIGHTS[clean];
 
-    const resolved = resolvePangkat(raw);
-    const resolvedUpper = resolved.kode.trim().toUpperCase();
+    const resolved = resolvePangkat(str);
+    const resolvedUpper = String(resolved.kode || '').trim().toUpperCase();
     return PANGKAT_WEIGHTS[resolvedUpper] || 0;
   };
 
@@ -83,7 +90,7 @@ export function getPangkatRank(kdPangkat?: string, namaPangkat?: string): number
 }
 
 export function getSlksRank(tingkat?: string): number {
-  const clean = (tingkat || '').trim().toUpperCase();
+  const clean = String(tingkat || '').trim().toUpperCase();
   if (clean === 'XXX') return 3;
   if (clean === 'XX') return 2;
   if (clean === 'X') return 1;
@@ -98,20 +105,22 @@ export function getSlksRank(tingkat?: string): number {
  * 4. Abjad nama (A-Z)
  */
 export function sortUsulanList(list: UsulanSLKS[]): UsulanSLKS[] {
-  return [...list].sort((a, b) => {
+  if (!Array.isArray(list)) return [];
+  const validList = list.filter((u): u is UsulanSLKS => Boolean(u && u.pegawai));
+  return [...validList].sort((a, b) => {
     const slksDiff = getSlksRank(b.slksUsul) - getSlksRank(a.slksUsul);
     if (slksDiff !== 0) return slksDiff;
 
-    const rankA = getPangkatRank(a.pegawai.kdPangkat, a.pegawai.namaPangkat);
-    const rankB = getPangkatRank(b.pegawai.kdPangkat, b.pegawai.namaPangkat);
+    const rankA = getPangkatRank(a.pegawai?.kdPangkat, a.pegawai?.namaPangkat);
+    const rankB = getPangkatRank(b.pegawai?.kdPangkat, b.pegawai?.namaPangkat);
     if (rankB !== rankA) return rankB - rankA;
 
-    const birthA = a.pegawai.nip ? a.pegawai.nip.replace(/\D/g, '').slice(0, 8) : '99999999';
-    const birthB = b.pegawai.nip ? b.pegawai.nip.replace(/\D/g, '').slice(0, 8) : '99999999';
+    const birthA = a.pegawai?.nip ? String(a.pegawai.nip).replace(/\D/g, '').slice(0, 8) : '99999999';
+    const birthB = b.pegawai?.nip ? String(b.pegawai.nip).replace(/\D/g, '').slice(0, 8) : '99999999';
     const birthDiff = birthA.localeCompare(birthB);
     if (birthDiff !== 0) return birthDiff;
 
-    return (a.pegawai.nama || '').localeCompare(b.pegawai.nama || '');
+    return String(a.pegawai?.nama || '').localeCompare(String(b.pegawai?.nama || ''));
   });
 }
 
@@ -123,7 +132,10 @@ export function getUsulanList(): UsulanSLKS[] {
       localStorage.setItem(STORAGE_KEYS.USULAN, JSON.stringify(sortedInitial));
       return sortedInitial;
     }
-    const parsed: UsulanSLKS[] = JSON.parse(raw);
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return sortUsulanList(INITIAL_USULAN);
+    }
     return sortUsulanList(parsed);
   } catch (err) {
     console.error('Error loading usulan:', err);

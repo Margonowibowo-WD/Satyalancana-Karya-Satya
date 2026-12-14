@@ -33,17 +33,25 @@ export default function App() {
     setUsulanList(getUsulanList());
 
     if (isGoogleSheetConfigured()) {
-      fetchAllFromGoogleSheet().then((remote) => {
-        if (!remote) return;
-        if (remote.pegawai && remote.pegawai.length > 0) {
-          replacePegawaiList(remote.pegawai);
-          setPegawaiList(getPegawaiList());
-        }
-        if (remote.usulan && remote.usulan.length > 0) {
-          const sorted = replaceUsulanList(remote.usulan);
-          setUsulanList(sorted);
-        }
-      });
+      fetchAllFromGoogleSheet()
+        .then((remote) => {
+          if (!remote) return;
+          try {
+            if (remote.pegawai && remote.pegawai.length > 0) {
+              replacePegawaiList(remote.pegawai);
+              setPegawaiList(getPegawaiList());
+            }
+            if (remote.usulan && remote.usulan.length > 0) {
+              const sorted = replaceUsulanList(remote.usulan);
+              setUsulanList(sorted);
+            }
+          } catch (err) {
+            console.error('Gagal memproses data Google Sheet:', err);
+          }
+        })
+        .catch((err) => {
+          console.error('Gagal memuat Google Sheet:', err);
+        });
     }
   }, []);
 

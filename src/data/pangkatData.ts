@@ -44,9 +44,12 @@ export const DAFTAR_BULAN = [
  * serta kode golongannya ("III/a", "IV/a").
  */
 export function resolvePangkat(input?: string): { kode: string; nama: string } {
-  if (!input) return { kode: 'III/a', nama: 'Penata Muda' };
+  if (input === null || input === undefined || input === '') {
+    return { kode: 'III/a', nama: 'Penata Muda' };
+  }
 
-  const clean = input.trim();
+  const clean = String(input).trim();
+  if (!clean) return { kode: 'III/a', nama: 'Penata Muda' };
   const lower = clean.toLowerCase();
 
   // 1. Cek langsung kecocokan persis pada nama pangkat
@@ -121,9 +124,11 @@ export function resolvePangkat(input?: string): { kode: string; nama: string } {
  * bukan kodenya ("III/a", "III/d") sesuai instruksi pengguna.
  */
 export function getPangkatName(kodeOrNama?: string, existingNama?: string): string {
-  if (existingNama && existingNama !== 'Penata' && !existingNama.includes('/')) {
-    return existingNama;
+  const safeExisting = existingNama != null ? String(existingNama).trim() : '';
+  const safeKodeOrNama = kodeOrNama != null ? String(kodeOrNama).trim() : '';
+  if (safeExisting && safeExisting !== 'Penata' && !safeExisting.includes('/')) {
+    return safeExisting;
   }
-  const resolved = resolvePangkat(kodeOrNama || existingNama);
+  const resolved = resolvePangkat(safeKodeOrNama || safeExisting);
   return resolved.nama;
 }
